@@ -125,9 +125,9 @@ The **exposure mirror number** is the count of distinct SEC findings with status
   "findings": [
     { "id": "SEC-04", "status": "fail", "severity": "critical", "domain": "sec",
       "killchain_step": 4, "title": "Long-term AWS access key on disk",
-      "evidence": [ { "path": "~/.aws/credentials", "profile": "dev",
+      "evidence": [ { "path": "~/.aws/credentials", "label": "dev",
                       "class": "aws_long_term_key", "prefix": "AKIA", "length": 20,
-                      "mtime_days": 412 } ],
+                      "age_days": 412 } ],
       "fix": { "darwin": "…", "effort_min": 5 },
       "refs": ["ATT&CK T1552.001", "CIS …"] }
   ],

@@ -5,8 +5,9 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.0.1 (B0 skeleton).** Only `les --version` works so far. The
-> build plan is in
+> **Status: v0.1.0 (B1).** `les` shows the consent screen and the scan plan;
+> the scan itself arrives in v0.2.0–v0.3.0. Nothing is read yet. The build
+> plan is in
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
 ## Download (team members)

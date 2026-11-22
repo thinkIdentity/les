@@ -177,7 +177,7 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 |-----------|----------------|
 | Now (docs) | A7, and Q1–Q5 answered |
 | B0 | A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton) |
-| B1 | A1, A2, A3, A6, A8, A11, A14, A16, C2 (model field), D2 (model semantics) |
+| B1 | **Applied in v0.1.0 (2026-11-22):** A1, A2, A3 (code + 03 §5, 06 §2/§6), A6, A14, C2 (model field), D2 (model semantics: `RequiresAdmin` = no non-admin path), D4 (`EffortMin ≥ 1` in `CheckMeta.Validate`), D6 (`MaxEvidence`), C9 (`SanitizeLabel`). **Moved:** A8 (`mkhome` fake-home generator) → B4, where the walker first needs fake homes; A16 (admin recount) → B7/B8, once each check's methods are final |
 | B2 | F1, F2, F4, F5, B3 |
 | B3 | A5, A12, A15, D3, D4, D5, D6, D7 |
 | B4 | C4, C5, C6, E1, E2, E3, E4, E5, E6 |

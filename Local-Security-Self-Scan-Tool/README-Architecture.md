@@ -162,10 +162,12 @@ type CheckMeta struct {
 
 type Result struct {
     CheckID  string
-    Status   Status
+    Status   Status        // zero value is Unknown, so an unset result is never a pass
+    Severity Severity      // optional override of CheckMeta.Severity (09 C2); zero = use the check's
     Reason   string        // required when Status == Unknown
-    Evidence []Evidence
-    Count    int
+    Evidence []Evidence    // at most 50 rows (09 D6)
+    Count    int           // total instances; ≥ 1 when Status == Fail
+    Partial  bool          // some candidate files were skipped or truncated (09 C4)
 }
 
 // Evidence deliberately has NO field that can hold a secret value.

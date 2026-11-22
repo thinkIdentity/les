@@ -65,7 +65,7 @@ Stored as Go code with embedded JSON metadata, using `encoding/json` from the st
   "logic": "Lines in *.pth beginning with 'import' execute on every interpreter start.",
   "pass_when": "No .pth file contains an executable line, other than an allow-list (e.g. distutils-precedence.pth, editable installs pointing inside the project).",
   "unknown_when": "Directory unreadable or placeholder file.",
-  "evidence_fields": ["path", "owning_package", "line_no", "mtime_days"],
+  "evidence_fields": ["path", "label (owning package)", "line", "age_days"],
   "why": "The Nov 2026 agent-framework incident used a .pth file to run on every Python start (tab 10).",
   "fix": {
     "darwin": "Inspect the file; if the owning package is unexpected: pip uninstall <pkg>; rotate secrets.",
@@ -151,7 +151,7 @@ The user ticks items in the page. Nothing is stored or sent. Each "yes" is worth
 | OS | linux |
 | Fixture | `testdata/sec08/fail_openssh_nokdf/` in a fake `$HOME` |
 | Steps | `les --home <fixture> --only sec --yes --json out.json` |
-| Expected | 1 finding, status Fail, evidence.kdf = `none`, **no key bytes in out.json** |
+| Expected | 1 finding, status Fail, evidence.class = `ssh_key_no_passphrase`, **no key bytes in out.json** |
 | Network | Run under `unshare -n`; result identical |
 
 ---

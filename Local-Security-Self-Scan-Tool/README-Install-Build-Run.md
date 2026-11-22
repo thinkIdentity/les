@@ -72,11 +72,14 @@ You'll see what will be read, what will **never** happen, and where the report g
 | `--quick` | Skip deep content scanning (≤ 90 s target) |
 | `--fast` | Finish sooner by using more CPU and disk. By default LES runs at the lowest priority on at most 2 threads, so you can keep working while it scans |
 | `--thorough` | Also run lower-confidence secret rules (generic `password=` / `secret=` patterns). Finds more, with more false positives |
-| `--only sec,sup` / `--exclude-domain net` | Limit domains (`os, sec, sup, aia, git, per, net, brw`) |
-| `--exclude <path>` | Skip a folder (repeatable) |
+| `--only sec,sup` / `--exclude-domain net` | Limit the categories offered (`sec, os, sup, aia, git, per, net, brw`, or `all`). `--only none --yes` collects host facts only |
+| `--exclude <path>` | Skip a folder inside the scan folder (repeatable; `~/` is expanded) |
 | `--elevated` | Also run the 2 admin-only checks. You must start LES with `sudo` / "Run as administrator" yourself; LES never elevates itself and asks for consent again |
 | `--out <dir>` | Report folder (default `~/les-reports/`, created with owner-only permissions) |
-| `--json` | Also write `report.json` (same data, for diffing or voluntary sharing) |
+| `--json` / `--json=-` / `--json=<file>` | Also write `report.json` next to the report, to stdout, or to a file (same data, for diffing or voluntary sharing) |
+| `--verbose-coverage` | List every file read in the JSON report (needs `--json`) |
+| `--home <folder>` | Scan this folder instead of your home folder (test fixtures, demos) |
+| `--debug` | Diagnostics on stderr (never file contents) |
 | `--redact-paths` | Replace user name and host name in the report |
 | `--yes` | No prompt (scripted use). The consent text is still printed and the report records "consent via flag" |
 | `--no-open` | Don't offer to open the browser |
