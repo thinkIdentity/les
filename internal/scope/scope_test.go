@@ -115,8 +115,17 @@ func TestBuildHomeAndOut(t *testing.T) {
 		t.Errorf("Out == root: %+v, %v", p, err)
 	}
 
-	if _, err := Build(cli.Options{Home: string(filepath.Separator)}, in); err == nil || !strings.Contains(err.Error(), "file-system root") {
-		t.Errorf("--home / : err = %v", err)
+	// "/" on Unix; on Windows both "\" (current drive) and "C:\" are roots.
+	sep := string(filepath.Separator)
+	for _, root := range []string{sep, "/", filepath.VolumeName(cwd) + sep} {
+		if _, err := Build(cli.Options{Home: root}, in); err == nil || !strings.Contains(err.Error(), "file-system root") {
+			t.Errorf("--home %q: err = %v", root, err)
+		}
+	}
+	// A leading separator is rooted (on Windows: on the cwd's drive), never cwd-relative.
+	p, err = Build(cli.Options{Home: sep + "fixtures"}, in)
+	if want := filepath.VolumeName(cwd) + sep + "fixtures"; err != nil || p.Root != want {
+		t.Errorf("--home %q: Root = %q, %v; want %q", sep+"fixtures", p.Root, err, want)
 	}
 	if _, err := Build(cli.Options{Home: "~x"}, in); err == nil {
 		t.Error("--home ~x accepted")

@@ -184,7 +184,12 @@ func (r resolver) resolve(p string) (string, error) {
 		return "", fmt.Errorf("%q: only ~ and ~/ are supported, not ~user", p)
 	}
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(r.cwd, p)
+		if p[0] == '/' || p[0] == filepath.Separator {
+			// Windows: "\x" is rooted on the current drive, not relative to cwd.
+			p = filepath.VolumeName(r.cwd) + p
+		} else {
+			p = filepath.Join(r.cwd, p)
+		}
 	}
 	return filepath.Clean(p), nil
 }
@@ -198,13 +203,18 @@ func (r resolver) key(p string) string {
 
 func (r resolver) same(a, b string) bool { return r.key(a) == r.key(b) }
 
-// within reports whether p is base or inside it. Both must be clean.
+// within reports whether p is base or inside it. Both must be clean. It
+// compares strings itself rather than using filepath.Rel, because Rel always
+// ignores case on Windows; case handling must follow r.fold on every host.
 func (r resolver) within(base, p string) bool {
-	rel, err := filepath.Rel(r.key(base), r.key(p))
-	if err != nil {
-		return false
+	b, q := r.key(base), r.key(p)
+	if b == q {
+		return true
 	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+	if !strings.HasSuffix(b, string(filepath.Separator)) {
+		b += string(filepath.Separator) // "C:\" and "/" already end with one
+	}
+	return strings.HasPrefix(q, b)
 }
 
 // dedupe sorts paths and drops any path inside another one.
