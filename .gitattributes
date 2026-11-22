@@ -1,0 +1,16 @@
+# Normalise line endings so golden files and recorded command output
+# compare byte-for-byte on macOS, Linux and Windows CI runners.
+* text=auto eol=lf
+
+# Test fixtures are stored exactly as recorded (no conversion).
+testdata/** -text
+**/testdata/** -text
+
+# Windows scripts keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.png binary
+*.ico binary
