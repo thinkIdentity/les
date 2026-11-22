@@ -1,0 +1,187 @@
+# 09: Review: Cross-Document Consistency and Detection Engine
+
+> **Status:** review of the plan set 01–08, both READMEs and the mock UI, done 2026-11-22 before B0. Each item has an ID, the documents it touches, the fix, and the increment that must apply it. Nothing in the other documents has been changed for these items yet, except where marked **Applied**.
+
+**Severity used in this review**
+
+| Level | Meaning |
+|-------|---------|
+| **Blocker** | Would produce a bug, a security gap or a test that cannot pass. Fix before the increment named |
+| **Major** | Two documents disagree on behaviour a developer would have to guess. Fix before the increment named |
+| **Minor** | Wording, counts or clarity |
+
+---
+
+## 1. Summary
+
+| Area | Blocker | Major | Minor |
+|------|:---:|:---:|:---:|
+| A. Cross-document consistency | 2 | 12 | 3 |
+| B. Catalogue methods vs. command allow-list | 3 | 7 | 1 |
+| C. Secrets engine | 6 | 7 | 2 |
+| D. Check engine and scoring | 2 | 4 | 1 |
+| E. File walker | 3 | 3 | 0 |
+| F. Safe exec | 2 | 3 | 0 |
+
+**The seven most important items:**
+1. **C1** A secret can be counted only once (the mirror rule) only if the engine can recognise it again without keeping it. The design needs an in-memory keyed fingerprint.
+2. **C3** One leaked key currently fails up to four scored checks. Check ownership must be defined so the score is not penalised several times for the same key.
+3. **C4/C5** The 2 MB cap and UTF-16 files make real secrets disappear without a trace. The report then shows a false **Pass**.
+4. **B1** SUP-14 runs `brew --repository`. Homebrew can auto-update, which is network traffic. Read the taps folder instead.
+5. **E2** On macOS 14 and later, walking `~/Library/Containers` triggers "access data from other apps" prompts. Exclude `~/Library` by default.
+6. **F2** Windows command output is localised. `net user guest`, `schtasks` and `netsh` parsing breaks on non-English systems.
+7. **A1** Consent per category (01, mock UI, README) and the single y/N in 07 B1 disagree. B1 must build the per-category version.
+
+---
+
+## 2. Decisions needed from the owner
+
+| # | Decision | Recommendation | Blocks |
+|---|----------|----------------|--------|
+| Q1 | How the CSP script hash is produced (A5) | **Decided 2026-11-22: at runtime.** Cost is one SHA-256 over ~15 KB per scan (< 1 ms). **Applied** to 03 §6, 07 B3, README-Architecture §11 | B3 |
+| Q2 | Exit code when the scan finishes with Unknowns (A11) | **Decided: exit `0`** whenever the report is written, Unknowns included. Exit `1` is reserved and unused; no `--strict`. **Applied** to README-Architecture §4 and §14, README-Install A4 | B1 |
+| Q3 | Repo secret scanning in CI (A10) | **Decided: no CI secret-scan gate.** The secure-dev rule "check for hardcoded secrets before going public" is met by a pre-release step that runs LES's own secrets engine over the source tree. **Applied** to 01 §6 and §6.1 | — |
+| Q4 | `--thorough` (generic, low-confidence rules) in v1 (C10) | **Decided: in v1, off by default.** **Applied** to README-Install A4 | B5 |
+| Q5 | Module path (D2) | **Decided: `github.com/thinkIdentity/les`.** Releases on GitHub carry the executables plus the auto-generated source archive. **Applied** to 07 §6 | B0 |
+| Q6 | System load (new requirement, 2026-11-22: "load must be minimal so the user does not kill the scan") | **Decided: low-impact by default, `--fast` to opt out.** Lowest CPU and I/O priority, 2 threads, read-rate cap, a progress line, and a partial report on Ctrl-C. Full-scan target becomes ≤ 5 min (≤ 3 min with `--fast`). **Applied** to README-Architecture §6 and §15, 01 §7 S1 and §9 KPIs, 07 B4 and B9, 08 §D (`taskpolicy`, `open`), README, README-Install A4 | B2 (priority), B4 (throttle), B9 (tuning) |
+
+**Why the module path matters (Q5):** Go writes it on the first line of `go.mod`, and every internal import starts with it, for example `import "<module>/internal/model"`. Committing each module separately does not change this, because all packages live in one module. A path without a dot, such as plain `les`, works but is reserved for the standard library and can clash with future Go releases. Changing the path later means rewriting every import, so it is set once in B0.
+
+---
+
+## A. Cross-document consistency
+
+| ID | Sev | Where | Conflict | Fix | Apply in |
+|----|-----|-------|----------|-----|:---:|
+| A1 | **Blocker** | 01 §3.1, mock UI, README-Install A4 vs 07 B1 | 01 says "Ask per category (default No)", and the mock shows a category checklist followed by `[y/N]`. 07 B1 specifies one y/N | Consent = category checklist (all unticked) + final `[y/N]`. `--yes` accepts the categories given by `--only` (default all). Tests: `TestConsentDefaultIsNo` per category; `TestConsentNoCategoriesIsDecline` | B1 |
+| A2 | Major | 07 §3 + B1 ("`Finding`") vs README-Architecture §5 ("`Result`") | Two names for the same type | Use `Result` everywhere | B1 |
+| A3 | **Blocker** | README-Architecture §5 `Evidence` struct vs 03 §5 JSON (`profile`, `mtime_days`) vs 06 §2 (`owning_package`, `line_no`, `mtime_days`) vs 06 §6 (`evidence.kdf`) | Four different field lists, and `TestNoValueInEvidence` can only enforce one | One allow-list: `path, line, class, prefix, length, age_days, label`. Profile name, owning package and extension ID go in `label`. "No passphrase" is a `class` (`ssh_key_no_passphrase`), not a `kdf` field. Update 03 §5 and 06 §2 and §6 | B1 |
+| A4 | Major | 03 §4 ("count of distinct SEC **findings**") vs README-Architecture §10 ("Σ Count, same secret once") vs 03 wireframe ("37 secrets") | Findings and secret instances are different numbers | Mirror = number of **distinct secret instances** across failed SEC-02…SEC-16 results, de-duplicated by fingerprint (C1). SEC-01 (variable names) is excluded. Each rule declares its mirror category (`cloud`, `dotenv`, `ssh`, `tokens`, `history`) | B5 |
+| A5 | Major | 03 §6 and README-Architecture §11 ("computed at build time / `go generate`"), 07 B3 | Adds a generate step and a sync test | **Applied** (Q1): computed at render time | Done |
+| A6 | Major | 07 B1 flags vs README-Install A4 vs other docs | 07: `--exclude`. README: `--exclude <path>` and `--exclude-domain`. Also used elsewhere: `--debug` (Arch §14), `--thorough` (01 R4), `--verbose-coverage` (Arch §12), `--fast` (Q6). 07 B2's demo uses `--only none` | Canonical list in 07 B1: `--only <domains\|none>`, `--exclude-domain`, `--exclude <path>` (repeatable), `--quick`, `--thorough`, `--fast`, `--elevated`, `--yes`, `--out`, `--json`, `--verbose-coverage`, `--redact-paths`, `--home`, `--no-open`, `--debug`, `--version` | B1 |
+| A7 | Major | 07 §2.1 Gantt (≈ 99 working days ≈ 20 weeks after Phase 0) vs 01 §8, README, 05 (≈ 14 weeks **including** Phase 0) | The two timelines don't match | 07's chart is a single-stream sequence. Label it so, and note that the standard team runs B4–B8 in parallel. With one developer plus an AI assistant, use 05's "Solo + AI" row. Move dates to start 2026-11-23 and run Phase 0 spikes alongside B0–B2, which don't depend on them | Now |
+| A8 | Major | 07 P7 ("fixtures generated, never committed") vs README-Install B5/B6 and 06 §6 (`./testdata/homes/dev-messy` used as if it exists on disk) | You can't run the demo commands | Add `internal/tools/mkhome` (part of C19): `go run ./internal/tools/mkhome -persona dev-messy -out "$TMPDIR/les-home"`. Docs then use that path | B1 |
+| A9 | Major | 07 B0 (`-ldflags` with version, commit, date) vs B10 reproducible build | A build date in ldflags breaks reproducibility | Pass only `main.version` through ldflags. Read commit and time from `debug.ReadBuildInfo()` (`vcs.revision`, `vcs.time`, from `-buildvcs=true`) | B0 |
+| A10 | Major | 01 §6 ("secret scan of repo, gitleaks rules in CI") vs 08 §F (not listed) | Tool not approved | **Applied** (Q3): gate removed, replaced by a pre-release self-scan | Done |
+| A11 | Major | README-Architecture §14 / README A4 exit code 1 | Almost every real scan has at least one Unknown, so scripts would treat normal runs as failures | **Applied** (Q2): exit 0 | Done |
+| A12 | Major | 07 B3, 08 §C | `x/sys` is listed for Windows checks (B8), but B3 already needs it for the owner-only report ACL, and B4 for `GetDriveType` | Approve `golang.org/x/sys` (pinned, ≥ 7 days old) before B3 | B3 |
+| A13 | Major | 07 B0 `TestNoNetworkPackages`, 08 §B | Docs allow only `net/url`. `go list -deps` (checked 2026-11-22, darwin and windows, CGO off) shows the planned stdlib set also pulls `net/netip`, which only parses addresses | The gate matches **exact** names (`net`, `net/http`, `crypto/tls`, `net/rpc`, `net/smtp`, `log/syslog`) and explicitly allows `net/url` and `net/netip` | B0 |
+| A14 | Major | README-Architecture §3 vs 08 §A | The `env` and `engine/registry` packages are in the architecture but have no component ID | Add **C21 `internal/env`** (Env struct and interfaces, layer 1/2 boundary). Registry stays inside C12 | B1 |
+| A15 | Minor | 03 §3 wireframe "84 checks" | The catalogue has 85 | Change to 85 | B3 |
+| A16 | Minor | 02 summary ("2 admin-only, both with fallbacks") | OS-17 (Windows Sandbox) is admin-only with no fallback. OS-16 Linux `aa-status` is admin with a file fallback (08 §D). OS-01 Windows has an admin fallback | Define "admin-only" = no non-admin path, then recount. See D2 | B1 |
+| A17 | Minor | 07 §6 Repository row, README-Install B1/B2, README-Arch §18, 08 §F | Repo location and Go install state were out of date | **Applied 2026-11-22:** repo = `/Users/tushar/Foxhole/LES`; Go 1.26.11 present; `GOTOOLCHAIN=local` via `go env -w`; `.gitattributes` and `.DS_Store` added to the commit #1 conventions | Done |
+---
+
+## B. Catalogue methods vs. the command allow-list (02 vs 08 §D)
+
+The catalogue names methods that the allow-list doesn't permit, or that break the no-network rule.
+
+| ID | Sev | Check | Problem | Fix |
+|----|-----|-------|---------|-----|
+| B1 | **Blocker** | SUP-14 | `brew --repository` runs Homebrew, which can auto-update and contact the network. `brew` is not on the allow-list | Read the taps folders directly: `/opt/homebrew/Library/Taps`, `/usr/local/Homebrew/Library/Taps`, `/home/linuxbrew/.linuxbrew/Homebrew/Library/Taps`. Add `brew` to "Commands that are deliberately never run" |
+| B2 | **Blocker** | OS-08 (Linux) | `dnf history` is not allow-listed and can refresh metadata | Read `/var/log/dnf.rpm.log` (or `/var/log/dnf.log`). Never open `history.sqlite` |
+| B3 | **Blocker** | Report "open in browser" (01 §3.1) | `open`, `xdg-open` and `explorer.exe` aren't on the allow-list. Windows `start` is a `cmd` builtin and would need `cmd /c`, which fails `TestRunnerNoShell` | Add `/usr/bin/open <report>`, `/usr/bin/xdg-open <report>` and `C:\Windows\explorer.exe <report>`. The argument must be the report path just written |
+| B4 | Major | OS-04 (macOS) | Since macOS 15, XProtect signatures live in `/var/protected/xprotect` and the bundle `Info.plist` can be stale. Both `/usr/bin/xprotect` and `/var/protected/xprotect` exist on this Mac (macOS 27.2) | Spike S3: confirm whether `xprotect version` runs without admin. If it does, allow-list it; otherwise read both locations and take the newer |
+| B5 | Major | PER-08 | "Signature status" needs `codesign` with a broader argument pattern (macOS) and `Get-AuthenticodeSignature` (Windows). Neither is allowed | macOS: widen the `codesign -dv <path>` pattern to files found in Downloads/Temp. Windows: add a fixed `Get-AuthenticodeSignature` call, or move signature status to v1.1 |
+| B6 | Major | NET-05 (Windows) | `Cert:\CurrentUser\Root` implies PowerShell, which isn't listed | Read `HKCU\Software\Microsoft\SystemCertificates\Root\Certificates` through `x/sys` registry. No command needed |
+| B7 | Major | OS-12 (Windows) | `net user guest` fails on non-English Windows, where the account is called "Gast", "Invité" and so on, and the output is localised | Find the account by RID 501 (`Get-LocalUser \| Where-Object SID -like '*-501' \| ConvertTo-Json`), a fixed allow-listed command |
+| B8 | Major | NET-07 (macOS) | `/Library/Preferences/com.apple.wifi.known-networks.plist` is readable by root only | Mark it admin-only (Unknown without `--elevated`) or drop it for macOS in v1 |
+| B9 | Major | OS-17 (Windows) | No method listed for reading Windows Sandbox feature state | Non-admin: check that `C:\Windows\System32\WindowsSandbox.exe` exists (Info only) |
+| B10 | Major | OS-11 (macOS) | `sysadminctl -screenLock status` may ask for admin authentication on recent macOS | Confirm in S3. Fallback: `defaults read com.apple.screensaver` plus the `askForPasswordDelay` key |
+| B11 | Minor | NET-06 (Linux) | `/etc/NetworkManager/system-connections/*` files are 0600 root | Listing file names is enough (the folder is world-readable). Never open the files |
+
+**Add a CI gate:** `TestCatalogueMethodsAllowListed`. Each check's metadata declares its `commands` (CommandIDs) and `reads` (fixed system paths). The test fails if a CommandID isn't in the allow-list table. This stops 02 and 08 from drifting apart again.
+
+---
+
+## C. Secrets engine (C10, SEC checks)
+
+### C.1 Design gaps
+
+| ID | Sev | Gap | Fix |
+|----|-----|-----|-----|
+| C1 | **Blocker** | **Counting each secret once needs a way to recognise it again.** The mirror counts the same secret once across files and checks, but the evidence builder zeroes the match and `Evidence` has no value. As designed, de-duplication is impossible | At start, generate a 32-byte key with `crypto/rand` that exists only in memory. Fingerprint = `HMAC-SHA256(key, secret_group)[:16]`, kept in an in-memory set in the engine. It is never in `Evidence`, JSON, logs or the debug file, and the key is gone when the process exits, so fingerprints can't be compared between runs or brute-forced offline. Tests: reflection (`Evidence` has no fingerprint field) + canary |
+| C2 | **Blocker** | **Severity per finding.** SEC-04 is "Critical for long-term keys, High otherwise", SEC-11 is "Critical / High" and OS-08 is "High > 30 d, Medium > 14 d". `CheckMeta.Severity` is a single value | Add `Result.Severity` (defaults to `Meta.Severity`). Scoring, the cap rule and Top 10 use the result's severity. `TestCheckMetaComplete` records the maximum severity for each check |
+| C3 | **Blocker** | **One key can fail several checks.** A `ghp_` token in `~/.zshrc` fails SEC-02, SEC-11, SEC-15 (if AI), GIT-03, and AIA-07 if it is in an agent config. The domain score is penalised several times and the Top 10 repeats itself | **Ownership rule:** every walker category has exactly one owning check (`.aws/credentials` → SEC-04, rc files → SEC-02, history → SEC-03 and so on). SEC-11 scans only `text` files that no category owns. SEC-15, AIA-07 and GIT-03 become **views**: filters over existing evidence that appear in their domain but carry weight 0 (Info) for scoring. The mirror de-duplicates by fingerprint (C1) |
+| C4 | **Blocker** | **The size cap causes false Passes.** `.zsh_history` and `.bash_history` often exceed 2 MB, and so do `.ipynb` files with outputs. They would be skipped, and SEC-03 would report Pass | Owned category files: scan the whole file in streamed chunks up to 32 MB. Generic `text`: scan the first 2 MB and record `truncated` in coverage. A check whose candidate files were all skipped or truncated can't return a clean Pass; it returns Pass with `partial=true`, shown in the coverage panel |
+| C5 | **Blocker** | **UTF-16 files are lost.** Windows `.reg`, some `.ps1` and some PowerShell history files are UTF-16LE. Binary detection (a NUL byte in the first 8 KB) marks them as binary and they are never scanned | Check the BOM first. Convert UTF-16LE/BE to UTF-8 with `unicode/utf16` before the binary test. Fixtures: UTF-16LE with and without BOM |
+| C6 | **Blocker** | **Matches across chunk boundaries.** README-Arch §15 streams content in 64 KB reads, but regexes run on a buffer. A token that straddles two chunks is missed | Read in 1 MB chunks with an 8 KB overlap (an RSA-4096 PEM block is about 3.3 KB). De-duplicate matches in the overlap by offset |
+| C7 | Major | **Secrets that have no pattern.** `aws_secret_access_key` (40 chars, no prefix), `.netrc` `password`, docker `config.json` `auths.*.auth` (base64 `user:pass`), kubeconfig `client-key-data` (base64 PEM), `.npmrc` `_auth` | Make the split explicit. **Structural detectors** (C09 parsers in the owning check) report that the field exists, and never decode it. **Pattern detectors** (regex rules) handle free text. Document which rule or field covers each of the ~40 token types in `rules.json` |
+| C8 | Major | **The evidence prefix can be wider than the rule's prefix.** If the builder slices the prefix from the matched bytes, a sloppy rule could output more of the secret than the public type prefix | `Evidence.Prefix` = the rule's constant `prefix` string, never bytes from the match. `TestEvidencePrefixIsRuleConstant` |
+| C9 | Major | **`Label` is free text read from files.** It could carry a value, for example a profile name that is itself a secret, and it is controlled by an attacker | Fill `Label` only from parser fields on each check's allow-list (profile name, extension ID, port, package name). Keep only printable characters, at most 64. The canary test also seeds canaries next to labels |
+| C10 | Major | **Generic rules (`password=`, `secret=`) cause false positives** and threaten the FP ≤ 10% KPI | Each rule carries `confidence: high\|low`. Default runs use `high`; `--thorough` adds `low` (Q4). Recall KPI measured on high-confidence rules |
+| C11 | Major | **Entropy is measured on the wrong bytes.** Measured over the whole match, a fixed prefix such as `sk-ant-` skews the result | The rule format adds `secret_group` (the capture-group index). Entropy and fingerprint use that group only. Rules with a checksum (GitHub CRC32) skip the entropy test |
+| C12 | Major | **Known-example allow-list puts secret-shaped strings in the repo.** `known_examples.json` would hold literals like the AWS documentation key, which breaks P7 and trips push protection | Store `SHA-256(example)` values only. Compare against the hash of the candidate's `secret_group` |
+| C13 | Major | **Canary coverage has gaps.** The canary test greps HTML, JSON and stderr, but not the `--debug` log, coverage entries or the panic path | Run the canary pipeline with `--debug --json --verbose-coverage`, force one check to panic, and grep every output file. Also include URL-encoded and UTF-16 forms of each canary |
+| C14 | Minor | **A secret in a file name** (`token-ghp_….txt`) would be shown in full in `Evidence.Path` | Run display paths through the matcher and mask any match as `<prefix>…` |
+| C15 | Minor | **Leftover bytes in memory.** Go strings can't be zeroed | Only use index APIs (`FindAllSubmatchIndex`), never `FindString`. Read into pooled `[]byte` buffers and zero each buffer before reuse. Never `string(buf)` |
+
+### C.2 Rule-set notes
+- gitleaks is written in Go, so its rules are already RE2-compatible. Import **only provider-specific rules** with a fixed prefix or checksum. Skip its generic rules or mark them `confidence: low`. Credit the MIT licence in `NOTICE`.
+- Tests: `TestRulesCompile` (every regex compiles; `secret_group` exists), `TestRule_<id>` positive and negative using generated samples (the GitHub CRC is computed by the generator), and `TestRulePrefixMatchesRegex`.
+- SEC-08 reads key size and the encryption marker without decrypting: in `openssh-key-v1` the public-key blob and `kdfname` are unencrypted. Cover all four formats: openssh-key-v1 (`kdfname none`), PEM `Proc-Type: 4,ENCRYPTED`, PKCS#8 `BEGIN ENCRYPTED PRIVATE KEY`, and PuTTY `.ppk` `Encryption: none`. The fixture writer can write `kdfname "bcrypt"` with random bytes, because detection never decrypts, so `x/crypto` isn't needed.
+
+### C.3 SUP-06 `.pth` false positives
+Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_virtualenv.pth`, `__editable__.*.pth` and `*-nspkg.pth`. Python runs a line only when it starts with `import ` or `import\t` (with no leading whitespace). Severity depends on the file:
+
+| `.pth` file | Result |
+|------|--------|
+| Known filename pattern **and** listed in its package's `RECORD` | Info |
+| Listed in a `RECORD`, unknown pattern | High |
+| **Not owned by any package**, or modified after its `RECORD` | High + **compromise indicator** (pinned in Top 10) |
+
+---
+
+## D. Check engine and scoring (C12, C17)
+
+| ID | Sev | Gap | Fix |
+|----|-----|-----|-----|
+| D1 | **Blocker** | **A timeout can't stop a goroutine,** and `recover()` catches panics only in the goroutine where it runs. A check that starts its own goroutine and panics there crashes the whole scan | The engine stops waiting at the deadline, records `Unknown("timeout")` and ignores late results. Checks must pass `ctx` to `Runner`. **Gate:** `TestChecksStartNoGoroutines` (walk the AST of `internal/checks/**` for `go` statements) |
+| D2 | **Blocker** | **Admin filtering ignores fallbacks.** The engine marks every `RequiresAdmin` check Unknown without `--elevated`, but PER-02, OS-01 (Windows) and OS-16 (Linux) have non-admin fallbacks | `RequiresAdmin = true` only when there is **no** non-admin path. Checks with a fallback always run and call `env.Platform.Elevated()` to pick the method |
+| D3 | Major | **Unknowns can flatter the score.** Unknown is left out of the denominator, so a machine where half the checks can't run may still score A | Show **coverage confidence** for each domain (scored weight ÷ applicable weight). Below 60%, the domain card shows "low coverage" and the grade gets a "partial scan" marker. The formula doesn't change |
+| D4 | Major | **Top-10 formula divides by `effort_min`** | `TestCheckMetaComplete` requires `effort_min ≥ 1` |
+| D5 | Major | **What the cap rule counts is undefined** (failed checks or evidence rows) | It counts failed **results** whose effective severity (C2) is Critical |
+| D6 | Major | **Evidence volume.** 10,000 `.env` files would make a huge HTML report | At most 50 evidence rows per result; `Count` keeps the total; the JSON report with `--verbose-coverage` holds the rest |
+| D7 | Minor | **No domain applicable** (for example `--only none`) | `scores.overall = null`; the report shows "not scored". Covered by a test |
+
+---
+
+## E. Safe file walker (C08)
+
+| ID | Sev | Gap | Fix |
+|----|-----|-----|-----|
+| E1 | **Blocker** | **`Env.FS` is limited to the scan roots,** but OS and PER checks read system paths: `/Library/LaunchAgents`, `/etc/cron.*`, `/proc/net/tcp`, `/etc/os-release`, system `site-packages`, the Homebrew prefix | `Env.FS` allows the scan roots **plus** the fixed system paths each check declares in `Meta.Reads`. Anything else returns `ErrOutOfScope` and is recorded in coverage. Checked by `TestCatalogueMethodsAllowListed` (section B) |
+| E2 | **Blocker** | **macOS privacy prompts.** On macOS 14 and later, reading `~/Library/Containers/<other app>` and `~/Library/Group Containers` triggers a "would like to access data from other apps" prompt for each app. Mail, Messages and Safari folders return EPERM | Exclude `~/Library` by default. Index only named subpaths (`LaunchAgents`, `Application Support/{Code,Cursor,Windsurf,Claude}`, specific `Preferences` plists). EPERM becomes `deny{tcc}`, not an error. Spike S5 confirms this |
+| E3 | **Blocker** | **The placeholder tests in 07 B4 can't be built as written.** `SF_DATALESS` is set by the kernel's File Provider; `RECALL_ON_DATA_ACCESS` and `RECALL_ON_OPEN` are set by the Windows cloud-filter driver. CI can't create these files | Inject the stat function, so unit tests use fakes for all flags. Test on a real runner only for `FILE_ATTRIBUTE_OFFLINE`, which `SetFileAttributes` can set. Real iCloud and OneDrive behaviour is proven by spike S2, by hand |
+| E4 | Major | **Windows reparse points.** OneDrive folders and legacy junctions (`AppData\Local\Application Data` → itself) can loop or trigger hydration | Never follow a file with `FILE_ATTRIBUTE_REPARSE_POINT`; record it as `skip{reparse}` |
+| E5 | Major | **The default `--out ~/les-reports` is inside the scan root,** so later scans index earlier reports | Always add the resolved `--out` folder to the exclusions |
+| E6 | Major | **`node_modules` rule is too broad.** "except `.bin` and package.json" would read a `package.json` in every nested package of every project | Project `node_modules`: skip it entirely (SUP-10 needs only the project's own lockfile). Global `node_modules` (SUP-09): read the top-level `package.json` of each package only |
+
+---
+
+## F. Safe exec (C07)
+
+| ID | Sev | Gap | Fix |
+|----|-----|-----|-----|
+| F1 | **Blocker** | **An empty environment breaks Windows processes.** PowerShell and .NET fail without `SystemRoot` | Minimal environment per OS. Unix: `LANG=C`, `LC_ALL=C`, `PATH=/usr/bin:/bin:/usr/sbin:/sbin`. Windows: `SystemRoot`, `WINDIR`, `SystemDrive`, `PSModulePath` limited to System32. Nothing else is inherited |
+| F2 | **Blocker** | **Windows output is localised.** `LANG=C` doesn't affect Windows. Column names and values in `schtasks`, `net user` and `netsh` change with the display language | Prefer the registry (`x/sys`). End every PowerShell command with `\| ConvertTo-Json -Compress -Depth 3` and parse the JSON. Use `schtasks /query /xml` (element names don't depend on language). Fixtures include a German-locale recording |
+| F3 | Major | **PowerShell is expensive to start** (about 0.3–1 s per process, plus AMSI scanning on every call) | One fixed, allow-listed script per scan that returns a single JSON object containing every cmdlet result (Defender, firewall, hotfix, VPN, listen ports). It is still a constant string |
+| F4 | Major | **A path argument can be read as an option.** Arguments such as `plutil … <path>` could be parsed as flags | Path arguments must be absolute, `filepath.Clean`ed and inside the allowed set. Reject any argument that starts with `-` in a path slot. `TestRunnerRejectsOptionLikePath` |
+| F5 | Major | **The 07 B2 exit gate needs alternate paths:** `lsblk` is at `/usr/bin` or `/bin` | Each allow-list entry is a list of candidate absolute paths; the first that exists is used. Checked 2026-11-22: **all 16 macOS paths in 08 §D exist on this Mac (macOS 27.2, arm64)**, as does `/usr/bin/open` |
+
+---
+
+## 3. Where each fix lands
+
+| Increment | Items to apply |
+|-----------|----------------|
+| Now (docs) | A7, and Q1–Q5 answered |
+| B0 | A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton) |
+| B1 | A1, A2, A3, A6, A8, A11, A14, A16, C2 (model field), D2 (model semantics) |
+| B2 | F1, F2, F4, F5, B3 |
+| B3 | A5, A12, A15, D3, D4, D5, D6, D7 |
+| B4 | C4, C5, C6, E1, E2, E3, E4, E5, E6 |
+| B5 | A4, C1, C3, C7–C15, C.2 |
+| B6 | C.3 (SUP-06), B1 |
+| B7 | B4, B8, B10, B11, B2 |
+| B8 | B5, B6, B7, B9, F3 |
