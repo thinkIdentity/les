@@ -1,0 +1,19 @@
+LES 0.1.0 · Local Exposure Scanner · offline · read-only
+
+Checks this computer the way an infostealer would, without anything leaving it.
+Nothing is read until you choose what to scan and confirm.
+
+Will read (only for the categories you choose):
+  ~/.aws  ~/.ssh  ~/.config  ~/.npmrc  shell history
+  systemd user units  crontab  IDE and browser extension manifests
+  system settings, from /etc, /proc and read-only tools (lsblk, systemctl, ...)
+
+Will never:
+  - use the network: no upload, download, update check or telemetry
+  - install or change anything: the scan is read-only
+  - show, save or log secret values: only type, location and count
+  - open browser cookie, password or history databases
+  - open cloud-only files (iCloud, OneDrive, Dropbox) or network drives
+
+Report: /home/user/les-reports  (only you can open it)
+Checks that need root show as "Unknown" unless you use --elevated. They never count as a pass.

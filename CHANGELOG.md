@@ -7,6 +7,30 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - B1: model, CLI, consent and scope
+
+### Added
+- `internal/model` (C05): `Severity` (zero = unset), `Status` (zero = Unknown, so an
+  unset result never passes), `Domain` with the 8 categories, `CheckMeta.Validate`,
+  `Result` with per-result severity override and `Partial`, `Evidence` with a fixed
+  allow-list of fields and `SanitizeLabel`. `TestNoValueInEvidence` guards the allow-list.
+- `internal/cli` (C02): the canonical flag set (`--only`, `--exclude-domain`, `--exclude`,
+  `--quick`, `--thorough`, `--fast`, `--elevated`, `--yes`, `--out`, `--json[=-|=path]`,
+  `--verbose-coverage`, `--redact-paths`, `--home`, `--no-open`, `--debug`, `--version`)
+  with validation of invalid combinations.
+- `internal/consent` (C03): consent text per OS (golden-tested), category checklist with
+  nothing pre-selected, then `[y/N]`. Empty input, EOF, read errors, unknown answers and
+  three bad selections all decline. `--yes` still prints the text and records `flag`.
+- `internal/scope` (C04): scan plan from flags by path arithmetic only; `~` expansion,
+  normalisation, exclusions cannot escape the scan folder, the report folder is always
+  excluded, time budgets (15 min, 5 min with `--quick`).
+- `internal/env` (C21) and `internal/testutil` (C19) spies. `cmd/les` builds the
+  environment only after consent; `TestConsentNothingReadBeforeAccept` proves it.
+- `les` now shows the consent screen; declining exits 3 with "Nothing was read.".
+
+### Changed
+- Exit codes: `0` success (also with Unknowns), `2` usage, `3` declined, `5` internal.
+
 ## [0.0.1] - B0: repository skeleton and security gates
 
 ### Added
