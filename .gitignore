@@ -1,0 +1,45 @@
+# --- Secrets: never commit (secure_dev_rules.md) ---
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.ppk
+*.keystore
+*.minisign
+*.tfstate
+*.tfstate.*
+
+# --- Build output ---
+bin/
+dist/
+*.exe
+*.test
+*.out
+coverage.out
+coverage.html
+
+# --- LES reports (show where secrets are) ---
+les-reports/
+les-report-*.html
+les-report-*.json
+*.report.html
+
+# --- Go fuzz cache outside testdata ---
+/fuzz/
+
+# --- OS / editor noise ---
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*~
+
+# --- Local Claude Code settings (may contain personal paths) ---
+.claude/settings.local.json
