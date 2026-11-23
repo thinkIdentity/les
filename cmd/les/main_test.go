@@ -2,14 +2,19 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/thinkIdentity/les/internal/coverage"
 	"github.com/thinkIdentity/les/internal/env"
+	"github.com/thinkIdentity/les/internal/platform"
 	"github.com/thinkIdentity/les/internal/scope"
 	"github.com/thinkIdentity/les/internal/testutil"
 )
@@ -25,10 +30,15 @@ type harness struct {
 	envBuilt       int
 	stderrAtEnv    string
 	home           string
+	facts          platform.Facts
 }
 
 func newHarness(t *testing.T) *harness {
-	return &harness{home: filepath.Join(t.TempDir(), "home", "user")}
+	home := filepath.Join(t.TempDir(), "home", "user")
+	return &harness{home: home, facts: platform.Facts{
+		OS: "linux", OSName: "Ubuntu", OSVersion: "24.04", Arch: "amd64",
+		Hostname: "laptop-a1", User: "dev", Home: home,
+	}}
 }
 
 func (h *harness) deps(stdin io.Reader) deps {
@@ -42,7 +52,13 @@ func (h *harness) deps(stdin io.Reader) deps {
 		newEnv: func(scope.Plan) (*env.Env, error) {
 			h.envBuilt++
 			h.stderrAtEnv = h.stderr.String()
-			return &env.Env{FS: testutil.SpyFS{Calls: &h.calls}, Run: testutil.SpyRunner{Calls: &h.calls}}, nil
+			return &env.Env{
+				Facts: h.facts,
+				FS:    testutil.SpyFS{Calls: &h.calls},
+				Run:   testutil.SpyRunner{Calls: &h.calls},
+				Clock: testutil.FixedClock{T: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)},
+				Cov:   coverage.New(false),
+			}, nil
 		},
 	}
 }
@@ -124,7 +140,7 @@ func TestConsentNothingReadBeforeAccept(t *testing.T) {
 			t.Error("environment was built before the confirmation prompt")
 		}
 		if h.calls.Len() != 0 {
-			t.Errorf("v0.1.0 must not touch the system even after consent: %v", h.calls.Log())
+			t.Errorf("run must reach the OS only through newEnv: %v", h.calls.Log())
 		}
 	})
 }
@@ -153,7 +169,7 @@ func TestRunYesPrintsPlan(t *testing.T) {
 		"Will never:", "--yes for: sec, os",
 		"Scan plan (consent: flag)", "categories : sec, os",
 		filepath.Join(h.home, "big"), filepath.Join(h.home, "les-reports"),
-		"mode       : fast, quick", `"domains": [`, "Nothing was read.",
+		"mode       : fast, quick", `"domains": [`, "system     : Ubuntu 24.04, amd64", "host facts collected",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("stderr missing %q", want)
@@ -194,12 +210,109 @@ func TestRunEnvironmentFailures(t *testing.T) {
 	}
 }
 
-func TestRealNewEnvTouchesNothing(t *testing.T) {
-	e, err := newEnv(scope.Plan{})
-	if err != nil || e.FS != nil || e.Run != nil || e.Clock == nil || e.Getenv == nil {
-		t.Fatalf("newEnv() = %+v, %v", e, err)
+// TestRealNewEnv builds the real environment on this machine (CI runner):
+// host facts come from allow-listed commands and every command is recorded.
+// --fast keeps the test process at normal priority.
+func TestRealNewEnv(t *testing.T) {
+	e, err := newEnv(scope.Plan{Fast: true})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if e.Clock.Now().IsZero() {
-		t.Error("clock returned zero time")
+	if e.Run == nil || e.Cov == nil || e.Clock == nil || e.Getenv == nil || e.FS != nil {
+		t.Fatalf("newEnv() = %+v", e)
+	}
+	if e.Facts.OS != runtime.GOOS || e.Facts.OSName == "unknown" || e.Clock.Now().IsZero() {
+		t.Errorf("facts = %+v", e.Facts)
+	}
+	for _, c := range e.Cov.Manifest().Commands {
+		if c.Error != "" {
+			t.Errorf("command failed during detection: %+v", c)
+		}
 	}
 }
+
+// TestRunJSONStdout is the B2 demo: --yes --only none --json=- prints host
+// facts and the coverage manifest as JSON on stdout, and nothing else.
+func TestRunJSONStdout(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("", "--yes", "--only", "none", "--json=-"); code != exitOK {
+		t.Fatalf("exit code = %d\n%s", code, h.stderr.String())
+	}
+	var doc struct {
+		Schema string         `json:"schema"`
+		Tool   map[string]any `json:"tool"`
+		Host   platform.Facts `json:"host"`
+		Scan   struct {
+			Started    string   `json:"started"`
+			Mode       string   `json:"mode"`
+			Elevated   bool     `json:"elevated"`
+			Consent    string   `json:"consent"`
+			Categories []string `json:"categories"`
+		} `json:"scan"`
+		Coverage coverage.Manifest `json:"coverage"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(h.stdout.Bytes()))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatalf("stdout is not the expected JSON: %v\n%s", err, h.stdout.String())
+	}
+	if doc.Schema != "les.report/v1" || doc.Tool["version"] != version || doc.Host.OSName != "Ubuntu" ||
+		doc.Scan.Started != "2026-12-01T10:00:00Z" || doc.Scan.Mode != "low-impact" || doc.Scan.Consent != "flag" ||
+		len(doc.Scan.Categories) != 0 || doc.Coverage.Commands == nil {
+		t.Errorf("unexpected document: %+v", doc)
+	}
+}
+
+func TestRunRedactPaths(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("", "--yes", "--only", "os", "--redact-paths", "--json=-"); code != exitOK {
+		t.Fatalf("exit code = %d", code)
+	}
+	all := h.stdout.String() + h.stderr.String()
+	for _, secretish := range []string{"laptop-a1", `"dev"`, "/ dev"} {
+		if strings.Contains(all, secretish) {
+			t.Errorf("output still contains %q with --redact-paths", secretish)
+		}
+	}
+	if !strings.Contains(h.stdout.String(), "redacted-host") {
+		t.Error("redacted host name missing")
+	}
+}
+
+func TestRunJSONFileNotYet(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("", "--yes", "--only", "os", "--json"); code != exitOK {
+		t.Fatalf("exit code = %d", code)
+	}
+	if h.stdout.Len() != 0 || !strings.Contains(h.stderr.String(), "arrives with the report in v0.3.0") {
+		t.Errorf("stdout=%q stderr=%q", h.stdout.String(), h.stderr.String())
+	}
+}
+
+func TestRunPrivilegeWarnings(t *testing.T) {
+	h := newHarness(t)
+	h.run("", "--yes", "--only", "os", "--elevated")
+	if !strings.Contains(h.stderr.String(), "not running as administrator/root") {
+		t.Errorf("missing --elevated warning:\n%s", h.stderr.String())
+	}
+	h = newHarness(t)
+	h.facts.IsAdmin = true
+	h.facts.Notes = []string{"low-impact mode: nice: denied"}
+	h.run("", "--yes", "--only", "os")
+	if !strings.Contains(h.stderr.String(), "without --elevated") || !strings.Contains(h.stderr.String(), "note       : low-impact mode") {
+		t.Errorf("missing admin warning or note:\n%s", h.stderr.String())
+	}
+}
+
+func TestRunJSONWriteError(t *testing.T) {
+	h := newHarness(t)
+	d := h.deps(strings.NewReader(""))
+	d.stdout = failWriter{}
+	if code := run([]string{"--yes", "--only", "none", "--json=-"}, d); code != exitInternal {
+		t.Errorf("exit code = %d, want %d", code, exitInternal)
+	}
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }

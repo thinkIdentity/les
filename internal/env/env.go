@@ -4,18 +4,19 @@
 // Real implementations live in the layer-1 packages (platform, safeexec,
 // fswalk); tests pass fakes. cmd/les builds an Env only after consent, which is
 // what guarantees that nothing is read before the user agrees (G3).
-//
-// The interfaces are deliberately small in v0.1.0 and grow with B2 (safeexec,
-// platform) and B4 (fswalk).
 package env
 
 import (
 	"context"
 	"io/fs"
 	"time"
+
+	"github.com/thinkIdentity/les/internal/coverage"
+	"github.com/thinkIdentity/les/internal/model"
+	"github.com/thinkIdentity/les/internal/platform"
 )
 
-// FS is read-only, scope-limited file access.
+// FS is read-only, scope-limited file access (real implementation: B4 fswalk).
 type FS interface {
 	Stat(name string) (fs.FileInfo, error)
 	ReadDir(name string) ([]fs.DirEntry, error)
@@ -23,9 +24,10 @@ type FS interface {
 	ReadFile(name string, limit int64) ([]byte, error)
 }
 
-// Runner runs allow-listed OS commands by ID (never a free-form command line).
+// Runner runs allow-listed OS commands by ID (real implementation:
+// safeexec.Runner). It never accepts a free-form command line.
 type Runner interface {
-	Run(ctx context.Context, id string, args ...string) ([]byte, error)
+	Run(ctx context.Context, id model.CommandID, args ...string) ([]byte, error)
 }
 
 // Clock supplies the current time, so ages and budgets are testable.
@@ -35,8 +37,10 @@ type Clock interface {
 
 // Env is everything a check may touch.
 type Env struct {
-	FS     FS
-	Run    Runner
-	Clock  Clock
+	Facts  platform.Facts                   // host facts, detected after consent
+	FS     FS                               // nil until B4
+	Run    Runner                           // allow-listed commands
+	Clock  Clock                            // current time
 	Getenv func(name string) (string, bool) // names only are ever reported
+	Cov    *coverage.Recorder               // what was read, skipped, denied, run
 }

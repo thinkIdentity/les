@@ -15,7 +15,31 @@ var (
 	_ env.FS     = SpyFS{}
 	_ env.Runner = SpyRunner{}
 	_ env.Clock  = FixedClock{}
+	_ env.Runner = FakeRunner{}
 )
+
+func TestFakeRunner(t *testing.T) {
+	calls := &Calls{}
+	f := FakeRunner{Calls: calls, Results: map[string]FakeResult{
+		"darwin.defaults.read com.apple.screensaver idleTime": {Out: []byte("300")},
+		"darwin.fdesetup.status":                              {Err: errors.New("boom")},
+	}}
+	if out, err := f.Run(context.Background(), "darwin.defaults.read", "com.apple.screensaver", "idleTime"); err != nil || string(out) != "300" {
+		t.Errorf("Run = %q, %v", out, err)
+	}
+	if _, err := f.Run(context.Background(), "darwin.fdesetup.status"); err == nil || err.Error() != "boom" {
+		t.Errorf("canned error = %v", err)
+	}
+	if _, err := f.Run(context.Background(), "darwin.unknown"); !errors.Is(err, ErrSpy) {
+		t.Errorf("unknown = %v", err)
+	}
+	if calls.Len() != 3 {
+		t.Errorf("calls = %v", calls.Log())
+	}
+	if _, err := (FakeRunner{}).Run(context.Background(), "x"); !errors.Is(err, ErrSpy) {
+		t.Error("FakeRunner without Calls")
+	}
+}
 
 func TestSpiesRecordAndNeverSucceed(t *testing.T) {
 	calls := &Calls{}
