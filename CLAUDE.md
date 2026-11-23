@@ -22,6 +22,10 @@ When unsure, stop and ask.
   tests only: it links the `net` package, which the no-network gate forbids.
 - **Never add network code**: no `net`, `net/http`, `crypto/tls`, telemetry,
   update checks or webhooks. `net/url` and `net/netip` (parsing only) are allowed.
+  Some packages link `net` indirectly: **never use `crypto/x509` or
+  `golang.org/x/sys`** in shipped code (09 A19, A20).
+- **Never write raw invisible or bidi characters** into any file; use escapes
+  (`"\u202E"`). `TestNoInvisibleCharactersInSource` enforces this.
 - **Never commit, push, tag or change GitHub settings.** The maintainer commits
   each module. Prepare the change, run the checks, summarise, stop.
 - **Never write a secret-shaped string into the repo** (code, tests, fixtures,
