@@ -34,6 +34,10 @@ All notable changes to LES are recorded here. The format follows
 - The no-network gate caught that `golang.org/x/sys/windows` imports `net`. The binary
   therefore uses no third-party module at all; `x/sys` v0.50.0 is used by one Windows test
   only, and the gate now also fails if `x/sys` is ever linked into `cmd/les`.
+- On Windows a new report folder kept explicit entries for SYSTEM and Administrators that
+  `icacls /grant:r` does not replace (the file itself was already owner-only). LES now also
+  removes the well-known broad accounts, and the Windows test requires that every entry
+  allowing access belongs to the current user, logging every entry it finds.
 - Invisible and direction-changing characters (such as U+202E) in file and host names are
   shown as `[U+XXXX]`, so a file name cannot disguise itself in the report.
 
