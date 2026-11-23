@@ -136,7 +136,7 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | `C:\Windows\System32\schtasks.exe` | `/query /xml` (element names don't depend on the display language, 09 F2) | PER-04 | No (partial) |
 | PowerShell (fixed script) | `Get-LocalUser` filtered to SID `*-501`, as JSON (the guest account is renamed on non-English Windows, 09 B7) | OS-12 | No |
 | `C:\Windows\explorer.exe` | `<report path just written>` | Open the report (09 B3) | No |
-| `C:\Windows\System32\icacls.exe` | `<report file or folder> /inheritance:r /grant:r *<own SID>:F` (folder: `(OI)(CI)F`); the SID must be the current user's | Owner-only access for LES's own report files; exit code only | No |
+| `C:\Windows\System32\icacls.exe` | 1) `<report file or folder> /inheritance:r /grant:r *<own SID>:F` (folder: `(OI)(CI)F`); the SID must be the current user's. 2) `<same path> /remove:g` + SYSTEM, Administrators, Users, Authenticated Users, Everyone, CREATOR OWNER (fixed list; a new folder can carry these as explicit entries that step 1 leaves, found on CI 2026-11-23) | Owner-only access for LES's own report files; exit codes only | No |
 | `C:\Windows\System32\netsh.exe` | `wlan show profiles` | NET-07 | No |
 | Registry (method decided in B8: `reg.exe` or stdlib `advapi32`, **not** `x/sys`, see 09 A19) | fixed keys: SecureBoot, HVCI, SmartScreen, Run/RunOnce, RDP, WU policy, proxy | OS-05/06/07/14/16, PER-03/05, NET-04 | No |
 

@@ -60,7 +60,21 @@ const (
 	WindowsExplorerReport  model.CommandID = "windows.explorer.report"
 	WindowsIcaclsOwnerFile model.CommandID = "windows.icacls.ownerfile"
 	WindowsIcaclsOwnerDir  model.CommandID = "windows.icacls.ownerdir"
+	WindowsIcaclsRemoveAll model.CommandID = "windows.icacls.removebroad"
 )
+
+// BroadSIDs are the well-known accounts that new folders on Windows often
+// carry as explicit entries, which icacls /grant:r does not replace. LES
+// removes them from its own report files and folder (CI found SYSTEM and
+// Administrators on a fresh folder, 2026-11-23). Order matches the icacls call.
+var BroadSIDs = []string{
+	"*S-1-5-18",     // NT AUTHORITY\SYSTEM
+	"*S-1-5-32-544", // BUILTIN\Administrators
+	"*S-1-5-32-545", // BUILTIN\Users
+	"*S-1-5-11",     // NT AUTHORITY\Authenticated Users
+	"*S-1-1-0",      // Everyone
+	"*S-1-3-0",      // CREATOR OWNER
+}
 
 func oneOf(v ...string) Arg { return Arg{Kind: ArgOneOf, Values: v} }
 
@@ -163,6 +177,16 @@ func linuxTable() []Spec {
 	}
 }
 
+// removeBroad is icacls <path> /remove:g <each of BroadSIDs>, run after the
+// owner grant so the user never loses access.
+func removeBroad(sys32 string) Spec {
+	vars := []Arg{pathArg, oneOf("/remove:g")}
+	for _, sid := range BroadSIDs {
+		vars = append(vars, oneOf(sid))
+	}
+	return Spec{ID: WindowsIcaclsRemoveAll, OS: "windows", Paths: []string{sys32 + "icacls.exe"}, Vars: vars}
+}
+
 func windowsTable(root string) []Spec {
 	sys32 := root + `\System32\`
 	psPath := sys32 + `WindowsPowerShell\v1.0\powershell.exe`
@@ -204,5 +228,6 @@ func windowsTable(root string) []Spec {
 		explorer,
 		icacls(WindowsIcaclsOwnerFile, "F"),
 		icacls(WindowsIcaclsOwnerDir, "(OI)(CI)F"),
+		removeBroad(sys32),
 	}
 }
