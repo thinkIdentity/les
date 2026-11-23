@@ -72,6 +72,8 @@ type Scan struct {
 	Elevated   bool      `json:"elevated"`
 	Consent    string    `json:"consent"`
 	Categories []string  `json:"categories"`
+	Partial    bool      `json:"partial,omitempty"`     // stopped early
+	StopReason string    `json:"stop_reason,omitempty"` // "budget" or "cancelled"
 }
 
 // Finding is one check's result as shown in the report. Evidence carries
@@ -214,6 +216,7 @@ type view struct {
 	DomainList      []model.DomainInfo
 	Self            []SelfQuestion
 	Skipped         []skipView
+	Indexed         []skipView
 	Unknowns        int
 	SecretsSelected bool
 }
@@ -269,6 +272,9 @@ func Render(doc Document, basename string) ([]byte, error) {
 	}
 	for _, r := range slices.Sorted(maps.Keys(doc.Coverage.Skipped)) {
 		v.Skipped = append(v.Skipped, skipView{r, doc.Coverage.Skipped[r]})
+	}
+	for _, c := range slices.Sorted(maps.Keys(doc.Coverage.Indexed)) {
+		v.Indexed = append(v.Indexed, skipView{c, doc.Coverage.Indexed[c]})
 	}
 	v.SecretsSelected = slices.Contains(doc.Scan.Categories, string(model.Secrets))
 
