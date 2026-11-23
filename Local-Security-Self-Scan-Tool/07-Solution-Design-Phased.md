@@ -29,7 +29,7 @@
 ```mermaid
 flowchart LR
     B0["B0 Skeleton<br/>v0.0.1<br/>--version + CI gates"] --> B1["B1 Consent & scope<br/>v0.1.0<br/>asks, then exits"]
-    B1 --> B2["B2 Platform & safe exec<br/>v0.2.0<br/>prints system facts"]
+    B1 --> B2["B2 Platform & safe exec<br/>v0.2.1<br/>prints system facts"]
     B2 --> B3["B3 Report & scoring<br/>v0.3.0<br/>first HTML report"]
     B3 --> B4["B4 File walker & parsers<br/>v0.4.0<br/>coverage numbers"]
     B4 --> B5["B5 Secrets engine<br/>v0.5.0<br/>exposure mirror live"]
@@ -142,14 +142,14 @@ Each increment lists:
 | **Git** | `feat/model`, `feat/cli`, `feat/consent`, `feat/scope` → tag `v0.1.0` |
 | **Exit gate** | 100% branch coverage on `consent`; the spy test is green |
 
-### B2: Platform facts, safe exec and coverage manifest → `v0.2.0`
+### B2: Platform facts, safe exec and coverage manifest → `v0.2.1`
 
 | | |
 |---|---|
 | **Build** | **C06 platform**: OS name/version/build (macOS `sw_vers`, Linux `/etc/os-release`, Windows `RtlGetVersion`), arch, hostname, user, home, is-admin (root / elevated token), one file per OS behind build tags, stdlib `syscall` only; **`LowerPriority`** for the low-impact default (nice 19 + `taskpolicy -b` on macOS, nice 19 + idle I/O class on Linux, background mode on Windows). **C07 safeexec**: commands addressed by `model.CommandID`; absolute candidate paths (first existing wins, never `PATH`); variable arguments only from a fixed set, an absolute clean path or LES's own PID; `Validate` rejects shells, interpreters and network tools and allows PowerShell only with a fixed `-NoLogo -NoProfile -NonInteractive -Command` script; minimal per-OS environment (09 F1); 10 s timeout, 1 MB output cap, concurrency 1 (4 with `--fast`); every run or refusal recorded. The allow-list lives in `internal/safeexec/table.go`. **C11 coverage**: records seen/read/skip/deny/command, deterministic manifest. `cmd/les` builds the environment after consent and prints host facts; `--json=-` prints the JSON document |
 | **Test contract** | `TestRunnerRejectsUnlisted` (unknown ID, wrong argument count, value outside the set, relative / option-like / unclean path, foreign PID → error, nothing run) · `TestRunnerTimeout` and `TestRunnerCancelled` (helper process sleeps → killed) · `TestRunnerOutputCap` · `TestRunnerConcurrencyLimit` · `TestRunnerMinimalEnv` (a variable in LES's environment never reaches a child) · `TestRunnerNoShell` (every OS table validated on every runner) · `TestAllowListPathsExist` (required entries on this runner) · `TestParseSwVers`, `TestParseOSRelease`, `TestWindowsName` · `TestPlatformFactsSmoke` and `TestLowerPrioritySmoke` on each CI runner · `TestCoverageJSONSchema` · `TestRunJSONStdout` |
 | **Run it** | `./bin/les --yes --only none --json=-` → JSON with host facts and an empty coverage manifest |
-| **Git** | `feat/platform`, `feat/safeexec`, `feat/coverage` → tag `v0.2.0` |
+| **Git** | `feat/b2-platform-safeexec` (PR #4) → tag `v0.2.1`. `v0.2.0` was tagged in error on the B1 commit and is withdrawn |
 | **Exit gate** | Every command in the 08 §D allow-list exists at its absolute path on its CI runner (`TestAllowListPathsExist`, skipped on other OSes) |
 
 ### B3: Engine, scoring and HTML report → `v0.3.0`
@@ -278,7 +278,7 @@ gitGraph
     branch feat/safeexec
     commit id: "runner allow-list"
     checkout main
-    merge feat/safeexec tag: "v0.2.0"
+    merge feat/safeexec tag: "v0.2.1"
     branch feat/report
     commit id: "golden html + csp"
     checkout main
