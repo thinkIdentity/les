@@ -39,6 +39,9 @@
     <div class="small muted" style="margin-top:4px">If you think you've been hit: disconnect, then sign out of all sessions and rotate keys <i>from another device</i>. Tell your employer's security team if work accounts were used here.</div></div>
   </div>
   {{end}}
+  {{if .Doc.Scan.Partial}}
+  <div class="warnbox"><b>Incomplete scan:</b> {{if eq .Doc.Scan.StopReason "cancelled"}}it was stopped with Ctrl-C{{else}}the time budget ran out{{end}} before every file was examined. Results cover only what was reached; nothing missed is counted as a pass.</div>
+  {{end}}
   {{if .Doc.Scores.Partial}}
   <div class="warnbox"><b>Partial scan.</b> Some categories could not be fully checked (see the "low coverage" cards and Unknown results). Unknown results never count as a pass.</div>
   {{end}}
@@ -158,6 +161,7 @@
         <div><dt>Checks run</dt><dd>{{len .Doc.Findings}}</dd></div>
         <div><dt>Unknown</dt><dd>{{.Unknowns}}</dd></div>
       </dl>
+      {{if .Indexed}}<div><h3 style="margin-bottom:6px">Files of interest found</h3><ul class="cmds">{{range .Indexed}}<li>{{.Reason}}: {{.Count}}</li>{{end}}</ul></div>{{end}}
       {{if .Skipped}}<div><h3 style="margin-bottom:6px">Skipped</h3><ul class="cmds">{{range .Skipped}}<li>{{.Reason}}: {{.Count}}</li>{{end}}</ul></div>{{end}}
       {{if .Doc.Coverage.Denied}}<div><h3 style="margin-bottom:6px">Not allowed to read</h3><ul class="cmds">{{range .Doc.Coverage.Denied}}<li>{{.Path}} ({{.Reason}})</li>{{end}}</ul></div>{{end}}
       <div><h3 style="margin-bottom:6px">Local commands executed</h3>

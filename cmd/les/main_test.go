@@ -17,6 +17,7 @@ import (
 
 	"github.com/thinkIdentity/les/internal/coverage"
 	"github.com/thinkIdentity/les/internal/env"
+	"github.com/thinkIdentity/les/internal/fswalk"
 	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/platform"
 	"github.com/thinkIdentity/les/internal/report"
@@ -37,6 +38,7 @@ type harness struct {
 	stderrAtEnv    string
 	home           string
 	facts          platform.Facts
+	index          *fswalk.Index
 }
 
 func newHarness(t *testing.T) *harness {
@@ -55,7 +57,7 @@ func (h *harness) deps(stdin io.Reader) deps {
 		goos:   "linux",
 		home:   func() (string, error) { return h.home, nil },
 		cwd:    func() (string, error) { return h.home, nil },
-		newEnv: func(scope.Plan) (*env.Env, error) {
+		newEnv: func(_ context.Context, _ scope.Plan, _ func(fswalk.Progress)) (*env.Env, error) {
 			h.envBuilt++
 			h.stderrAtEnv = h.stderr.String()
 			return &env.Env{
@@ -64,6 +66,7 @@ func (h *harness) deps(stdin io.Reader) deps {
 				Run:   hostRunner{spy: testutil.SpyRunner{Calls: &h.calls}},
 				Clock: testutil.FixedClock{T: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)},
 				Cov:   coverage.New(false),
+				Index: h.index,
 			}, nil
 		},
 	}
@@ -218,7 +221,11 @@ func TestRunEnvironmentFailures(t *testing.T) {
 		"home":    func(d *deps) { d.home = boom },
 		"cwd":     func(d *deps) { d.cwd = boom },
 		"consent": func(d *deps) { d.goos = "plan9" },
-		"env":     func(d *deps) { d.newEnv = func(scope.Plan) (*env.Env, error) { return nil, errors.New("boom") } },
+		"env": func(d *deps) {
+			d.newEnv = func(context.Context, scope.Plan, func(fswalk.Progress)) (*env.Env, error) {
+				return nil, errors.New("boom")
+			}
+		},
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -236,11 +243,11 @@ func TestRunEnvironmentFailures(t *testing.T) {
 // host facts come from allow-listed commands and every command is recorded.
 // --fast keeps the test process at normal priority.
 func TestRealNewEnv(t *testing.T) {
-	e, err := newEnv(scope.Plan{Fast: true})
+	e, err := newEnv(context.Background(), scope.Plan{Fast: true, Root: t.TempDir()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.Run == nil || e.Cov == nil || e.Clock == nil || e.Getenv == nil || e.FS != nil {
+	if e.Run == nil || e.Cov == nil || e.Clock == nil || e.Getenv == nil || e.FS == nil || e.Index != nil {
 		t.Fatalf("newEnv() = %+v", e)
 	}
 	if e.Facts.OS != runtime.GOOS || e.Facts.OSName == "unknown" || e.Clock.Now().IsZero() {
@@ -250,6 +257,86 @@ func TestRealNewEnv(t *testing.T) {
 		if c.Error != "" {
 			t.Errorf("command failed during detection: %+v", c)
 		}
+	}
+}
+
+// TestRealNewEnvWalks: when a chosen category needs files, newEnv walks the
+// scan folder once (here a generated fake home) and fills the index.
+func TestRealNewEnvWalks(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	if err := testutil.BuildHome(home, "dev-messy"); err != nil {
+		t.Fatal(err)
+	}
+	var progressCalls int
+	e, err := newEnv(context.Background(), scope.Plan{Fast: true, Root: home, Domains: []model.Domain{model.Secrets}, Budget: time.Minute},
+		func(fswalk.Progress) { progressCalls++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Index == nil || len(e.Index.Files(fswalk.CatDotenv)) != 2 || e.Index.Partial {
+		t.Fatalf("index = %+v", e.Index.Counts())
+	}
+	if m := e.Cov.Manifest(); m.FilesSeen == 0 || m.Indexed["dotenv"] != 2 || m.FilesContentScanned != 0 {
+		t.Errorf("coverage = %+v (the walk must read no file contents)", m)
+	}
+	if b, err := e.FS.ReadFile(filepath.Join(home, ".zshrc"), 100); err != nil || len(b) == 0 {
+		t.Errorf("scoped FS read in scan folder: %q %v", b, err)
+	}
+	if _, err := e.FS.ReadFile(filepath.Join(t.TempDir(), "x"), 100); !errors.Is(err, fswalk.ErrOutOfScope) {
+		t.Errorf("read outside scan folder = %v", err)
+	}
+	if _, err := newEnv(context.Background(), scope.Plan{Fast: true, Root: filepath.Join(home, "nope"), Domains: []model.Domain{model.Git}}, nil); err == nil {
+		t.Error("walk of a missing folder must fail")
+	}
+}
+
+func TestRunPartialScans(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		index  *fswalk.Index
+		cancel bool
+		code   int
+		banner string
+	}{
+		{"budget", &fswalk.Index{Partial: true, StopReason: "budget"}, false, exitBudget, "the time budget ran out"},
+		{"ctrl-c", nil, true, exitCtrlC, "it was stopped with Ctrl-C"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.index = tt.index
+			d := h.deps(strings.NewReader(""))
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.cancel {
+				cancel()
+			}
+			d.ctx = ctx
+			if code := run([]string{"--yes", "--only", "os", "--no-open"}, d); code != tt.code {
+				t.Fatalf("exit %d, want %d\n%s", code, tt.code, h.stderr.String())
+			}
+			page, err := os.ReadFile(filepath.Join(h.home, "les-reports", "les-report-2026-12-01-1000.html"))
+			if err != nil || !strings.Contains(string(page), tt.banner) {
+				t.Errorf("partial report missing banner %q (%v)", tt.banner, err)
+			}
+		})
+	}
+}
+
+func TestRunProgressOnTerminal(t *testing.T) {
+	h := newHarness(t)
+	d := h.deps(strings.NewReader(""))
+	d.tty = true
+	d.newEnv = func(ctx context.Context, p scope.Plan, progress func(fswalk.Progress)) (*env.Env, error) {
+		if progress == nil {
+			t.Error("no progress callback on a terminal")
+		} else {
+			progress(fswalk.Progress{Seen: 1200, Indexed: 7, Elapsed: 3 * time.Second})
+		}
+		return h.deps(nil).newEnv(ctx, p, progress)
+	}
+	run([]string{"--yes", "--only", "os", "--no-open"}, d)
+	if !strings.Contains(h.stderr.String(), "Scanning files… 1200 seen · 7 of interest · 3s") {
+		t.Errorf("progress line missing:\n%s", h.stderr.String())
 	}
 }
 

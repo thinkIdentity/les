@@ -53,7 +53,8 @@ type Manifest struct {
 	Skipped             map[string]int `json:"skipped"`
 	Denied              []Denial       `json:"denied"`
 	Commands            []Command      `json:"commands"`
-	Reads               []string       `json:"reads,omitempty"` // only with --verbose-coverage
+	Indexed             map[string]int `json:"indexed,omitempty"` // files found per category by the walk
+	Reads               []string       `json:"reads,omitempty"`   // only with --verbose-coverage
 }
 
 // Recorder collects coverage events. It is safe for concurrent use. The zero
@@ -67,6 +68,7 @@ type Recorder struct {
 	skipped  map[string]int
 	denied   []Denial
 	commands []Command
+	indexed  map[string]int
 	reads    []string
 }
 
@@ -115,6 +117,13 @@ func (r *Recorder) Cmd(id, line string, exit int, d time.Duration, errClass stri
 	r.commands = append(r.commands, Command{ID: id, Line: line, Exit: exit, Ms: d.Milliseconds(), Error: errClass})
 }
 
+// SetIndexed records how many files the walk found per category.
+func (r *Recorder) SetIndexed(counts map[string]int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.indexed = maps.Clone(counts)
+}
+
 // Manifest returns a deterministic snapshot: denials and reads sorted by
 // path, commands in the order they ran.
 func (r *Recorder) Manifest() Manifest {
@@ -127,6 +136,7 @@ func (r *Recorder) Manifest() Manifest {
 		Skipped:             maps.Clone(r.skipped),
 		Denied:              slices.Clone(r.denied),
 		Commands:            slices.Clone(r.commands),
+		Indexed:             maps.Clone(r.indexed),
 		Reads:               slices.Clone(r.reads),
 	}
 	if m.Denied == nil {
