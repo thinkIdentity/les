@@ -208,6 +208,11 @@ func domainKeyStrings() []string {
 	return out
 }
 
+// CommandID names one allow-listed OS command with fixed arguments, such as
+// "darwin.fdesetup.status". It is never a free-form command line; package
+// safeexec maps it to an absolute path and an argument template.
+type CommandID string
+
 // KillChainSteps names steps 1..6 of the infostealer kill chain (02). Step 0
 // means "not mapped".
 var KillChainSteps = [...]string{"", "Poisoned release", "Installed", "Runs itself", "Harvests secrets", "Sends out", "Used against you"}

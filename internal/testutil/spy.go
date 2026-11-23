@@ -7,8 +7,11 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/thinkIdentity/les/internal/model"
 )
 
 // ErrSpy is returned by every spy operation: spies record calls, they never
@@ -66,9 +69,35 @@ func (s SpyFS) ReadFile(name string, _ int64) ([]byte, error) {
 type SpyRunner struct{ Calls *Calls }
 
 // Run records the call.
-func (s SpyRunner) Run(_ context.Context, id string, _ ...string) ([]byte, error) {
-	s.Calls.add("run " + id)
+func (s SpyRunner) Run(_ context.Context, id model.CommandID, _ ...string) ([]byte, error) {
+	s.Calls.add("run " + string(id))
 	return nil, ErrSpy
+}
+
+// FakeRunner implements env.Runner with canned results, keyed by the command
+// ID followed by its arguments, space-separated. Unknown keys return ErrSpy.
+type FakeRunner struct {
+	Results map[string]FakeResult
+	Calls   *Calls
+}
+
+// FakeResult is one canned command result.
+type FakeResult struct {
+	Out []byte
+	Err error
+}
+
+// Run returns the canned result for id and args and records the call.
+func (f FakeRunner) Run(_ context.Context, id model.CommandID, args ...string) ([]byte, error) {
+	key := strings.TrimSpace(string(id) + " " + strings.Join(args, " "))
+	if f.Calls != nil {
+		f.Calls.add("run " + key)
+	}
+	r, ok := f.Results[key]
+	if !ok {
+		return nil, ErrSpy
+	}
+	return r.Out, r.Err
 }
 
 // FixedClock implements env.Clock with a constant time.
