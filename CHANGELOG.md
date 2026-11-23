@@ -7,6 +7,40 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - B3: engine, scoring and HTML report
+
+### Added
+- `internal/checks`: the `Check` interface and registry. Checks register from `init`;
+  invalid metadata panics at start-up so a broken check cannot silently disappear.
+- `internal/engine` (C12): runs checks for this OS and the chosen categories on a small
+  worker pool (2, up to 8 with `--fast`), with a 15 s deadline per check. A panic, a timeout
+  or an invalid result becomes Unknown and the scan continues. Admin-only checks are Unknown
+  unless `--elevated` is given and LES really runs as admin.
+- `internal/score` (C17): domain and overall scores (weights from 03 §4, renormalised over
+  scored domains), grades A–F with the critical cap, coverage confidence and a partial-scan
+  flag, Top 10 fixes, kill-chain counts and the exposure mirror.
+- `internal/report` (C18): one self-contained HTML page in the mock UI's layout, readable
+  without JavaScript. Strict Content-Security-Policy with the script hash computed at render
+  time. Filters, theme toggle, self-check (19 items, never saved), JSON export and print.
+  JSON export from `--json` (beside the report), `--json=FILE` or `--json=-`.
+- Reports are written atomically, owner-only (0600 file / 0700 folder on Unix; an `icacls`
+  access list for the current user on Windows) and never overwrite an earlier report.
+- OS-00, the first check: the operating system is recognised.
+- `les` now writes `~/les-reports/les-report-YYYY-MM-DD-HHMM.html`, prints the result and
+  offers to open it in the browser (default No; never asked with `--yes` or `--no-open`).
+  Exit code 4 when the report cannot be written.
+
+### Security
+- The no-network gate caught that `golang.org/x/sys/windows` imports `net`. The binary
+  therefore uses no third-party module at all; `x/sys` v0.50.0 is used by one Windows test
+  only, and the gate now also fails if `x/sys` is ever linked into `cmd/les`.
+- On Windows a new report folder kept explicit entries for SYSTEM and Administrators that
+  `icacls /grant:r` does not replace (the file itself was already owner-only). LES now also
+  removes the well-known broad accounts, and the Windows test requires that every entry
+  allowing access belongs to the current user, logging every entry it finds.
+- Invisible and direction-changing characters (such as U+202E) in file and host names are
+  shown as `[U+XXXX]`, so a file name cannot disguise itself in the report.
+
 ## [0.2.1] - B2: platform facts, safe exec and coverage
 
 > B2 is released as **v0.2.1**. Tag `v0.2.0` was created by mistake on the B1

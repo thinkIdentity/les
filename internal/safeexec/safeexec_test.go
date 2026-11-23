@@ -125,6 +125,30 @@ func TestRunnerRejectsUnlisted(t *testing.T) {
 	}
 }
 
+// TestRunnerOwnSID: the only identifier accepted is the current user's own,
+// in the spec's exact format. Off Windows there is none, so it always fails.
+func TestRunnerOwnSID(t *testing.T) {
+	r, _ := newRunner(t, Options{}, helperSpec(t, "t.sid", "echo", Arg{Kind: ArgOwnSID, Format: "*%s:F"}))
+	for _, v := range []string{"*S-1-5-32-544:F", "*S-1-1-0:F", "Everyone:F", ""} { // Administrators, Everyone
+		if _, err := r.Run(context.Background(), "t.sid", v); !errors.Is(err, ErrBadArgs) {
+			t.Errorf("SID argument %q: err = %v, want ErrBadArgs", v, err)
+		}
+	}
+	sid, err := CurrentUserSID()
+	if runtime.GOOS != "windows" {
+		if err == nil {
+			t.Error("CurrentUserSID should fail off Windows")
+		}
+		return
+	}
+	if err != nil || !strings.HasPrefix(sid, "S-1-") {
+		t.Fatalf("CurrentUserSID() = %q, %v", sid, err)
+	}
+	if _, err := r.Run(context.Background(), "t.sid", "*"+sid+":F"); err != nil {
+		t.Errorf("own SID refused: %v", err)
+	}
+}
+
 func TestRunnerTimeout(t *testing.T) {
 	r, cov := newRunner(t, Options{Timeout: 300 * time.Millisecond}, helperSpec(t, "t.sleep", "sleep"))
 	start := time.Now()
@@ -309,6 +333,8 @@ func TestRunnerNoShell(t *testing.T) {
 		{ID: "", OS: "linux", Paths: []string{"/bin/ls"}},
 		{ID: "l", OS: "linux", Paths: []string{"/bin/ls"}, Vars: []Arg{{Kind: ArgOneOf}}},
 		{ID: "m", OS: "linux", Paths: []string{"/bin/ls"}, Vars: []Arg{{Kind: 99}}},
+		{ID: "n", OS: "windows", Paths: []string{`C:\Windows\System32\icacls.exe`}, Vars: []Arg{{Kind: ArgOwnSID, Format: "*S:F"}}},
+		{ID: "o", OS: "windows", Paths: []string{`C:\Windows\System32\icacls.exe`}, Vars: []Arg{{Kind: ArgOwnSID, Format: "%s:%d"}}},
 	}
 	for _, s := range bad {
 		if err := Validate([]Spec{s}); err == nil {
