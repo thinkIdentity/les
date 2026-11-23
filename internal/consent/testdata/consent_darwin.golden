@@ -1,0 +1,20 @@
+LES 0.1.0 · Local Exposure Scanner · offline · read-only
+
+Checks this computer the way an infostealer would, without anything leaving it.
+Nothing is read until you choose what to scan and confirm.
+
+Will read (only for the categories you choose):
+  ~/.aws  ~/.ssh  ~/.config  ~/.npmrc  shell history
+  ~/Library/LaunchAgents  IDE and browser extension manifests
+  macOS settings, through built-in read-only tools (fdesetup, spctl, ...)
+
+Will never:
+  - use the network: no upload, download, update check or telemetry
+  - install or change anything: the scan is read-only
+  - show, save or log secret values: only type, location and count
+  - open browser cookie, password or history databases
+  - open cloud-only files (iCloud, OneDrive, Dropbox) or network drives
+
+Report: /home/user/les-reports  (only you can open it)
+macOS may ask whether LES may read Desktop, Documents or Downloads.
+Saying no is fine: those folders are listed as "not scanned".
