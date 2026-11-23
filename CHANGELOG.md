@@ -9,6 +9,23 @@ All notable changes to LES are recorded here. The format follows
 
 B4 (v0.4.0) is delivered in two PRs. B4a (this section) is the file walker; B4b adds the parsers.
 
+### Added (B4b: parsers)
+- `internal/parsers` (C09), all pure functions on already-read bytes:
+  INI (pip.conf, .npmrc, .pypirc, .gitconfig incl. `[section "sub"]`, AWS credentials),
+  SSH private-key headers (OpenSSH, PKCS#1 RSA/DSA/EC, PKCS#8, PuTTY: type, size and
+  whether encrypted, never decrypting), JSON with comments and trailing commas, Python `.pth`
+  lines classified exactly as `site` does, `.env` key names (no values), `plutil` JSON
+  output, and a small YAML subset for `gh` hosts.yml.
+- Fuzz tests for every parser (no panics; `.env` parsing never returns values); CI fuzzes
+  each for 20 s on every PR. CI can also be re-run by hand (`workflow_dispatch`).
+
+### Security (B4b)
+- `crypto/x509` links the `net` package, so the key parser uses `encoding/asn1` and
+  `encoding/pem` only.
+- New gate `TestNoInvisibleCharactersInSource` ("Trojan Source", CVE-2021-42574): raw bidi
+  controls, zero-width characters and byte-order marks are rejected in code, templates,
+  scripts, workflows and docs. Three raw characters in test files became escapes.
+
 ### Added (B4a: safe file walker)
 - `internal/fswalk` (C08): one walk of the scan folder, by name and metadata only (no file
   is opened), building an index in 20 categories (`.env`, SSH, cloud credentials, history,

@@ -3,6 +3,7 @@ package gates
 import (
 	"bufio"
 	"bytes"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -167,6 +168,54 @@ func TestGitignoreHasEnv(t *testing.T) {
 		if !slices.Contains(lines, want) {
 			t.Errorf(".gitignore is missing %q", want)
 		}
+	}
+}
+
+// invisible are characters that make source display differently from what it
+// does ("Trojan Source", CVE-2021-42574): bidi controls, zero-width
+// characters and the byte-order mark. Tests that need them write escapes
+// such as "\u202E".
+var invisible = []rune{
+	0x200B, 0x200C, 0x200D, 0x200E, 0x200F, // zero-width and direction marks
+	0x202A, 0x202B, 0x202C, 0x202D, 0x202E, // bidi embeddings and overrides
+	0x2066, 0x2067, 0x2068, 0x2069, // bidi isolates
+	0xFEFF, // byte-order mark
+}
+
+// TestNoInvisibleCharactersInSource scans code, templates, scripts, styles,
+// workflows and docs for raw invisible or direction-changing characters.
+func TestNoInvisibleCharactersInSource(t *testing.T) {
+	root := repoRoot(t)
+	exts := map[string]bool{".go": true, ".tmpl": true, ".js": true, ".css": true, ".yml": true, ".yaml": true, ".md": true, ".sh": true, ".ps1": true, ".html": true}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if n := d.Name(); p != root && (n == ".git" || n == "bin" || n == "dist") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !exts[strings.ToLower(filepath.Ext(p))] {
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			for _, r := range invisible {
+				if strings.ContainsRune(line, r) {
+					rel, _ := filepath.Rel(root, p)
+					t.Errorf("%s:%d contains U+%04X; write it as an escape", rel, i+1, r)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

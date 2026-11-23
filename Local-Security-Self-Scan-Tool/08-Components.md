@@ -74,7 +74,7 @@ flowchart TB
 | `hash/crc32` | GitHub token checksum validation |
 | `crypto/sha256`, `encoding/base64` | CSP script hash; report self-hash |
 | `encoding/json` | Rules, check metadata, JSON report, `plutil` output |
-| `encoding/pem`, `encoding/binary` | SSH/PEM key header parsing (never decrypting) |
+| `encoding/pem`, `encoding/binary`, `encoding/asn1`, `math/big` | SSH/PEM/PKCS#8/PuTTY key header parsing (never decrypting). `crypto/x509` is **not** used: it links `net` (09 A20) |
 | `html/template` | Report rendering with contextual escaping |
 | `embed` | CSS, JS, templates, rules, EOL table in the binary |
 | `flag` | CLI parsing |
