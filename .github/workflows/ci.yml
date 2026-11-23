@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # manual re-run: gh workflow run ci --ref <branch>
 
 permissions:
   contents: read
@@ -64,3 +65,24 @@ jobs:
         run: ./build.sh --all
       - name: list artefacts
         run: ls -l dist && cat dist/SHA256SUMS
+
+  fuzz:
+    name: fuzz parsers (short)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: fuzz each parser for 20 s
+        shell: bash
+        run: |
+          for target in FuzzINI FuzzSSHHeader FuzzJSONC FuzzPth FuzzDotenv FuzzYAMLSubset; do
+            echo "::group::$target"
+            go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/parsers/
+            echo "::endgroup::"
+          done

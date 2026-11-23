@@ -5,12 +5,13 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.3.0 (increment B3 of 11).** `les` asks for consent, detects
-> basic facts about the computer, runs its checks and writes a self-contained
-> **HTML report** (plus optional JSON) that only you can open. Only one check
-> exists so far (OS-00: is the system recognised); the file walker and the
-> real checks arrive from v0.4.0. **No files in your home folder are read
-> yet.** Build plan:
+> **Status: v0.4.0 (increment B4 of 11).** `les` asks for consent, detects
+> basic facts about the computer, walks your home folder **by name and
+> metadata only** (skipping cloud-only files, network drives and protected
+> folders), runs its checks and writes a self-contained **HTML report** that
+> only you can open. Only one check exists so far (OS-00); the secret and
+> developer checks arrive from v0.5.0, so **no file contents are read yet**.
+> Build plan:
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
 ## What works today
@@ -20,9 +21,10 @@ sends nothing over the network.
 | v0.0.1 | B0 Skeleton | `les --version`; CI security gates on macOS, Linux, Windows | ✅ |
 | v0.1.0 | B1 Consent & scope | Consent screen, category choice, flags, scan plan | ✅ |
 | v0.2.1 | B2 Platform & safe exec | Host facts after consent; allow-listed system tools only; low-impact mode; JSON output | ✅ |
-| **v0.3.0** | **B3 Report & scoring** | **Check engine, scoring, HTML report (owner-only), JSON export, first check** | ✅ |
-| v0.4.0 | B4 File walker & parsers | Coverage numbers for your home folder | Next |
-| v0.5.0–v0.8.0 | B5–B8 | Secrets engine, developer checks, OS checks | Planned |
+| v0.3.0 | B3 Report & scoring | Check engine, scoring, HTML report (owner-only), JSON export, first check | ✅ |
+| **v0.4.0** | **B4 File walker & parsers** | **Metadata-only walk with coverage numbers, scoped file access, config/key parsers** | ✅ |
+| v0.5.0 | B5 Secrets engine | The exposure mirror: secrets found, never shown | Next |
+| v0.6.0–v0.8.0 | B6–B8 | Developer checks, OS checks | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 
 ## Get LES
@@ -216,6 +218,7 @@ internal/engine/      runs checks: filtering, worker pool, timeouts, panic recov
 internal/score/       domain and overall scores, grade, Top 10, exposure mirror
 internal/report/      HTML/JSON report, CSP, owner-only atomic writes
 internal/fswalk/      single metadata-only walk, skip rules, scoped file access
+internal/parsers/     INI, SSH key headers, JSONC, .pth, .env names, plutil JSON, YAML subset
 internal/tools/mkhome generated fake homes for demos (never shipped)
 internal/testutil/    test spies and fakes (never shipped)
 internal/gates/       security gate tests (never shipped)
