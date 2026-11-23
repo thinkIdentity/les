@@ -338,6 +338,19 @@ func TestRunnerNoShell(t *testing.T) {
 	if Table("plan9", nil) != nil {
 		t.Error("unknown OS should have no table")
 	}
+	// A nil getenv must mean "use the real environment", never a crash. This
+	// panicked on the Windows runner in the first B2 CI run.
+	for _, goos := range model.SupportedOS {
+		if len(Table(goos, nil)) == 0 {
+			t.Errorf("Table(%s, nil) is empty", goos)
+		}
+		if len(MinimalEnv(goos, nil)) == 0 {
+			t.Errorf("MinimalEnv(%s, nil) is empty", goos)
+		}
+	}
+	if got := SystemRoot(nil); !windowsAbs.MatchString(got + `\`) {
+		t.Errorf("SystemRoot(nil) = %q", got)
+	}
 }
 
 // TestAllowListPathsExist is the B2 exit gate: every required command for

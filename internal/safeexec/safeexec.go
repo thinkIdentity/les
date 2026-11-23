@@ -343,9 +343,13 @@ func checkArgs(s Spec, args []string) error {
 
 // MinimalEnv is the complete environment given to child processes. Nothing
 // else is inherited, so tokens in the user's environment never reach a child.
+// A nil getenv means os.Getenv.
 func MinimalEnv(goos string, getenv func(string) string) []string {
 	if goos != "windows" {
 		return []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=C", "LC_ALL=C"}
+	}
+	if getenv == nil {
+		getenv = os.Getenv
 	}
 	root := SystemRoot(getenv)
 	env := []string{
@@ -364,8 +368,12 @@ func MinimalEnv(goos string, getenv func(string) string) []string {
 }
 
 // SystemRoot returns the Windows directory from %SystemRoot% when it looks
-// like an absolute path, and C:\Windows otherwise.
+// like an absolute path, and C:\Windows otherwise. A nil getenv means
+// os.Getenv.
 func SystemRoot(getenv func(string) string) string {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
 	if v := strings.TrimRight(getenv("SystemRoot"), `\`); windowsAbs.MatchString(v+`\`) && !strings.Contains(v, "..") {
 		return v
 	}
