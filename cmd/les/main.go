@@ -1,12 +1,14 @@
 // Command les is the Local Exposure Scanner: an offline, consent-first,
 // read-only security self-scan for a developer laptop.
 //
-// Increment B1 (v0.1.0): flags, consent and the scan plan. The scan itself
-// arrives in later increments; see
+// Increment B2 (v0.2.0): after consent, LES lowers its own priority, detects
+// host facts through allow-listed commands and records coverage. Checks and
+// the HTML report arrive in later increments; see
 // Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md.
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,14 +21,17 @@ import (
 
 	"github.com/thinkIdentity/les/internal/cli"
 	"github.com/thinkIdentity/les/internal/consent"
+	"github.com/thinkIdentity/les/internal/coverage"
 	"github.com/thinkIdentity/les/internal/env"
+	"github.com/thinkIdentity/les/internal/platform"
+	"github.com/thinkIdentity/les/internal/safeexec"
 	"github.com/thinkIdentity/les/internal/scope"
 )
 
 // version is set at build time with -ldflags "-X main.version=<v>".
 // Commit and build time come from the Go build info (vcs.revision, vcs.time),
 // so builds stay reproducible (no wall-clock date is injected).
-var version = "0.1.0-dev"
+var version = "0.2.0-dev"
 
 // Exit codes (README-Architecture §14). 0 also covers scans with Unknowns.
 const (
@@ -62,10 +67,38 @@ func main() {
 	}))
 }
 
-// newEnv builds the real Env. In v0.1.0 there is nothing to read yet: the
-// file system and command runner arrive in B2 and B4.
-func newEnv(scope.Plan) (*env.Env, error) {
-	return &env.Env{Clock: systemClock{}, Getenv: os.LookupEnv}, nil
+// Low-impact limits (README-Architecture §15), dropped with --fast.
+const (
+	lowImpactThreads  = 2
+	lowImpactMemLimit = 256 << 20
+	fastConcurrency   = 4
+)
+
+// newEnv builds the real Env, strictly after consent: it lowers LES's own
+// priority (unless --fast), creates the allow-listed command runner and
+// detects host facts. The file system arrives in B4.
+func newEnv(plan scope.Plan) (*env.Env, error) {
+	ctx := context.Background()
+	cov := coverage.New(plan.VerboseCoverage)
+	concurrency := 1
+	if plan.Fast {
+		concurrency = fastConcurrency
+	}
+	runner, err := safeexec.New(safeexec.Table(runtime.GOOS, os.Getenv), safeexec.Options{Cov: cov, Concurrency: concurrency})
+	if err != nil {
+		return nil, err
+	}
+	var notes []string
+	if !plan.Fast {
+		runtime.GOMAXPROCS(min(lowImpactThreads, runtime.NumCPU()))
+		debug.SetMemoryLimit(lowImpactMemLimit)
+		for _, n := range platform.LowerPriority(ctx, runner) {
+			notes = append(notes, "low-impact mode: "+n)
+		}
+	}
+	facts := platform.Detect(ctx, runner, cov)
+	facts.Notes = append(facts.Notes, notes...)
+	return &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, Cov: cov}, nil
 }
 
 type systemClock struct{}
@@ -121,7 +154,8 @@ func run(args []string, d deps) int {
 
 	// ---- Consent accepted: only from here on may LES touch the system. ----
 	plan = plan.WithDomains(decision.Domains)
-	if _, err := d.newEnv(plan); err != nil {
+	e, err := d.newEnv(plan)
+	if err != nil {
 		fmt.Fprintf(d.stderr, "les: %v\n", err)
 		return exitInternal
 	}
@@ -130,8 +164,103 @@ func run(args []string, d deps) int {
 		b, _ := json.MarshalIndent(plan, "", "  ")
 		fmt.Fprintf(d.stderr, "debug: scan plan\n%s\n", b)
 	}
-	fmt.Fprintf(d.stderr, "\nLES %s stops here: scanning arrives in v0.2.0 (system facts) and v0.3.0 (report).\nNothing was read.\n", version)
+	host := hostView(e.Facts, plan.RedactPaths)
+	printHost(d.stderr, host, plan)
+
+	switch plan.JSON {
+	case "":
+	case "-":
+		doc := jsonReport{
+			Schema:   "les.report/v1",
+			Tool:     toolInfo{Version: version},
+			Host:     host,
+			Scan:     scanInfo{Started: e.Clock.Now().UTC().Format(time.RFC3339), Mode: modeName(plan), Elevated: plan.Elevated, Consent: string(decision.Method), Categories: categoryKeys(plan)},
+			Coverage: e.Cov.Manifest(),
+		}
+		enc := json.NewEncoder(d.stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(doc); err != nil {
+			fmt.Fprintf(d.stderr, "les: writing JSON: %v\n", err)
+			return exitInternal
+		}
+	default:
+		fmt.Fprint(d.stderr, "les: writing report files arrives with the report in v0.3.0; use --json=- to print JSON now.\n")
+	}
+
+	m := e.Cov.Manifest()
+	fmt.Fprintf(d.stderr, "\nLES %s: host facts collected (%d local commands run, no network). Checks and the HTML report arrive in v0.3.0.\n", version, len(m.Commands))
 	return exitOK
+}
+
+// jsonReport is the v0.2.0 subset of the report schema (03 §5); B3 moves it
+// into package report.
+type jsonReport struct {
+	Schema   string            `json:"schema"`
+	Tool     toolInfo          `json:"tool"`
+	Host     platform.Facts    `json:"host"`
+	Scan     scanInfo          `json:"scan"`
+	Coverage coverage.Manifest `json:"coverage"`
+}
+
+type toolInfo struct {
+	Version string `json:"version"`
+}
+
+type scanInfo struct {
+	Started    string   `json:"started"`
+	Mode       string   `json:"mode"`
+	Elevated   bool     `json:"elevated"`
+	Consent    string   `json:"consent"`
+	Categories []string `json:"categories"`
+}
+
+// hostView applies --redact-paths: host and user names are replaced and the
+// home folder is shown as "~".
+func hostView(f platform.Facts, redact bool) platform.Facts {
+	if redact {
+		f.Hostname, f.User, f.Home = "redacted-host", "redacted-user", "~"
+	}
+	return f
+}
+
+// printHost writes the host facts and privilege warnings (README-Architecture §13).
+func printHost(w io.Writer, f platform.Facts, p scope.Plan) {
+	version := f.OSVersion
+	if f.Build != "" {
+		version += " (" + f.Build + ")"
+	}
+	fmt.Fprintf(w, "\nThis computer\n")
+	fmt.Fprintf(w, "  system     : %s %s, %s\n", f.OSName, version, f.Arch)
+	fmt.Fprintf(w, "  host / user: %s / %s\n", f.Hostname, f.User)
+	fmt.Fprintf(w, "  admin      : %v\n", f.IsAdmin)
+	for _, n := range f.Notes {
+		fmt.Fprintf(w, "  note       : %s\n", n)
+	}
+	switch {
+	case p.Elevated && !f.IsAdmin:
+		fmt.Fprint(w, "  warning    : --elevated was given, but LES is not running as administrator/root.\n               Admin-only checks will show as Unknown. LES never elevates itself.\n")
+	case f.IsAdmin && !p.Elevated:
+		fmt.Fprint(w, "  warning    : LES is running as administrator/root without --elevated.\n               Only the standard checks will run.\n")
+	}
+}
+
+func modeName(p scope.Plan) string {
+	mode := "low-impact"
+	if p.Fast {
+		mode = "fast"
+	}
+	if p.Quick {
+		mode += ",quick"
+	}
+	return mode
+}
+
+func categoryKeys(p scope.Plan) []string {
+	keys := []string{}
+	for _, d := range p.Domains {
+		keys = append(keys, string(d))
+	}
+	return keys
 }
 
 // printPlan writes a short human-readable summary of the plan.
