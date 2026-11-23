@@ -40,7 +40,7 @@ func NewFS(root string, extra, exclusions []string, goos string, cov *coverage.R
 	for i := range allowed {
 		allowed[i] = filepath.Clean(allowed[i])
 	}
-	return &FS{allowed: allowed, excl: exclusions, m: matcher{fold: goos == "darwin" || goos == "windows"}, attr: newOSAttr(root, cov), cov: cov}
+	return &FS{allowed: allowed, excl: exclusions, m: matcher{fold: goos == "darwin" || goos == "windows"}, attr: fileAttr, cov: cov}
 }
 
 func (f *FS) check(name string) (string, error) {

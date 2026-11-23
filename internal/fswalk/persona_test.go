@@ -19,12 +19,13 @@ func TestWalkPersonas(t *testing.T) {
 			if err := testutil.BuildHome(root, persona); err != nil {
 				t.Fatal(err)
 			}
-			cov := coverage.New(false)
+			cov := coverage.New(true)
 			ix, err := Walk(context.Background(), Options{Root: root, GOOS: "darwin", IndexText: true, Cov: cov})
 			if err != nil {
 				t.Fatal(err)
 			}
 			m := cov.Manifest()
+			NoReadsUnder(t, m, root)
 			if got := rels(ix.Files(CatGitRepo)); !slices.Equal(got, []string{"projects/app"}) {
 				t.Errorf("git repos = %q", got)
 			}

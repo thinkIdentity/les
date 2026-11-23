@@ -38,6 +38,15 @@ func newOSAttr(root string, _ *coverage.Recorder) attrFunc {
 	}
 }
 
+// fileAttr is the metadata check FS uses before reading a file: iCloud
+// dataless placeholders only.
+func fileAttr(_ string, info fs.FileInfo, _ bool) string {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Flags&sfDataless != 0 {
+		return coverage.SkipPlaceholder
+	}
+	return ""
+}
+
 func isNetworkFS(path string) bool {
 	var s syscall.Statfs_t
 	if err := syscall.Statfs(path, &s); err != nil {
