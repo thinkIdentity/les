@@ -7,6 +7,28 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+B4 (v0.4.0) is delivered in two PRs. B4a (this section) is the file walker; B4b adds the parsers.
+
+### Added (B4a: safe file walker)
+- `internal/fswalk` (C08): one walk of the scan folder, by name and metadata only (no file
+  is opened), building an index in 20 categories (`.env`, SSH, cloud credentials, history,
+  shell rc, package-manager config, `.pth`, IDE/agent settings, agent rules, browser extension
+  manifests, git config/repos/.gitignore, key files, tfstate, project manifests, global npm
+  packages, wallets, password-like names, generic text).
+- Skip rules, each counted by reason: cloud placeholders (macOS `SF_DATALESS`; Windows
+  offline/recall attributes), network mounts (Linux mountinfo; macOS statfs on device
+  change), symlinks (never followed), Windows reparse-point folders, heavy folders
+  (`node_modules` except global packages, `.git` internals, caches), `~/Library` outside a
+  short allow-list on macOS (avoids "access data from other apps" prompts),
+  `AppData\Local` outside an allow-list on Windows, top-level media folders, text over 2 MB.
+- `fswalk.FS`: the scoped file access checks use. Scan folder plus declared system paths
+  only; no symlinks (`O_NOFOLLOW` plus a same-file check), no cloud placeholders, size-limited
+  reads, every read and denial recorded.
+- Time budget (exit 6, partial report), Ctrl-C (exit 130, partial report), a live progress
+  line on terminals, and "files of interest" counts in the report's coverage panel.
+- `internal/tools/mkhome` and `testutil.BuildHome`: generated fake homes (`clean`,
+  `dev-messy`, `compromised`) with structure only, no secret-shaped strings.
+
 ## [0.3.0] - B3: engine, scoring and HTML report
 
 ### Added

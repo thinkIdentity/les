@@ -42,6 +42,16 @@ func TestCoverageJSONSchema(t *testing.T) {
 	}
 }
 
+func TestSetIndexed(t *testing.T) {
+	r := New(false)
+	counts := map[string]int{"dotenv": 2}
+	r.SetIndexed(counts)
+	counts["dotenv"] = 9
+	if m := r.Manifest(); m.Indexed["dotenv"] != 2 {
+		t.Errorf("Indexed = %v (must be a copy)", m.Indexed)
+	}
+}
+
 func TestRecorderNonVerboseKeepsNoReadList(t *testing.T) {
 	r := New(false)
 	r.Read("/a", 1)

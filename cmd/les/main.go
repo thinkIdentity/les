@@ -16,8 +16,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	"github.com/thinkIdentity/les/internal/coverage"
 	"github.com/thinkIdentity/les/internal/engine"
 	"github.com/thinkIdentity/les/internal/env"
+	"github.com/thinkIdentity/les/internal/fswalk"
 	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/platform"
 	"github.com/thinkIdentity/les/internal/report"
@@ -48,6 +51,8 @@ const (
 	exitDeclined = 3
 	exitWrite    = 4
 	exitInternal = 5
+	exitBudget   = 6
+	exitCtrlC    = 130
 )
 
 // deps are the process-level inputs of run. Tests replace them; nothing in
@@ -59,22 +64,38 @@ type deps struct {
 	goos   string
 	home   func() (string, error) // environment lookup only ($HOME / %USERPROFILE%)
 	cwd    func() (string, error)
+	ctx    context.Context // cancelled on Ctrl-C
+	tty    bool            // stderr is a terminal: show a live progress line
 	// newEnv builds the only route to the OS. run calls it strictly after
 	// consent is accepted (guarantee G3).
-	newEnv func(scope.Plan) (*env.Env, error)
+	newEnv func(context.Context, scope.Plan, func(fswalk.Progress)) (*env.Env, error)
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], deps{
+	// Ctrl-C cancels the scan; LES still writes a partial report (exit 130).
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(os.Args[1:], deps{
 		stdin:  os.Stdin,
 		stdout: os.Stdout,
 		stderr: os.Stderr,
 		goos:   runtime.GOOS,
 		home:   os.UserHomeDir,
 		cwd:    os.Getwd,
+		ctx:    ctx,
+		tty:    isTerminal(os.Stderr),
 		newEnv: newEnv,
-	}))
+	})
+	stop()
+	os.Exit(code)
 }
+
+func isTerminal(f *os.File) bool {
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// fileDomains are the categories whose checks need the file walk.
+var fileDomains = []model.Domain{model.Secrets, model.SupplyChain, model.AIAgents, model.Git, model.Persistence, model.Browser}
 
 // Low-impact limits (README-Architecture §15), dropped with --fast.
 const (
@@ -84,10 +105,10 @@ const (
 )
 
 // newEnv builds the real Env, strictly after consent: it lowers LES's own
-// priority (unless --fast), creates the allow-listed command runner and
-// detects host facts. The file system arrives in B4.
-func newEnv(plan scope.Plan) (*env.Env, error) {
-	ctx := context.Background()
+// priority (unless --fast), creates the allow-listed command runner, detects
+// host facts and, when a chosen category needs files, walks the scan folder
+// once (metadata only) to build the index.
+func newEnv(ctx context.Context, plan scope.Plan, progress func(fswalk.Progress)) (*env.Env, error) {
 	cov := coverage.New(plan.VerboseCoverage)
 	concurrency := 1
 	if plan.Fast {
@@ -107,7 +128,33 @@ func newEnv(plan scope.Plan) (*env.Env, error) {
 	}
 	facts := platform.Detect(ctx, runner, cov)
 	facts.Notes = append(facts.Notes, notes...)
-	return &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, Cov: cov}, nil
+	e := &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, Cov: cov,
+		FS: fswalk.NewFS(plan.Root, systemReads(plan), plan.Exclusions, runtime.GOOS, cov)}
+	if !slices.ContainsFunc(plan.Domains, func(d model.Domain) bool { return slices.Contains(fileDomains, d) }) {
+		return e, nil // e.g. --only os: no walk needed
+	}
+	ix, err := fswalk.Walk(ctx, fswalk.Options{
+		Root: plan.Root, Exclusions: plan.Exclusions, GOOS: runtime.GOOS, IndexText: !plan.Quick,
+		Deadline: time.Now().Add(plan.Budget), Progress: progress, Cov: cov,
+	})
+	if err != nil {
+		return nil, err
+	}
+	e.Index = ix
+	return e, nil
+}
+
+// systemReads collects the fixed system paths the selected checks declare in
+// CheckMeta.Reads; the scoped FS allows them in addition to the scan folder.
+func systemReads(plan scope.Plan) []string {
+	var out []string
+	for _, c := range checks.All() {
+		m := c.Meta()
+		if slices.Contains(plan.Domains, m.Domain) && slices.Contains(m.OS, runtime.GOOS) {
+			out = append(out, m.Reads...)
+		}
+	}
+	return out
 }
 
 type systemClock struct{}
@@ -166,7 +213,19 @@ func run(args []string, d deps) int {
 
 	// ---- Consent accepted: only from here on may LES touch the system. ----
 	plan = plan.WithDomains(decision.Domains)
-	e, err := d.newEnv(plan)
+	if d.ctx == nil {
+		d.ctx = context.Background()
+	}
+	var progress func(fswalk.Progress)
+	if d.tty {
+		progress = func(p fswalk.Progress) {
+			fmt.Fprintf(d.stderr, "\r  Scanning files… %d seen · %d of interest · %s · Ctrl-C stops and still writes a report ", p.Seen, p.Indexed, p.Elapsed.Round(time.Second))
+		}
+	}
+	e, err := d.newEnv(d.ctx, plan, progress)
+	if d.tty && progress != nil {
+		fmt.Fprint(d.stderr, "\r\033[K")
+	}
 	if err != nil {
 		fmt.Fprintf(d.stderr, "les: %v\n", err)
 		return exitInternal
@@ -185,7 +244,7 @@ func run(args []string, d deps) int {
 	if plan.Fast {
 		workers = min(runtime.NumCPU(), 8)
 	}
-	outcomes := engine.Run(context.Background(), checks.All(), e, engine.Options{
+	outcomes := engine.Run(d.ctx, checks.All(), e, engine.Options{
 		OS: d.goos, Domains: plan.Domains, Elevated: plan.Elevated, IsAdmin: e.Facts.IsAdmin, Workers: workers,
 	})
 	items := make([]score.Item, len(outcomes))
@@ -199,6 +258,7 @@ func run(args []string, d deps) int {
 		Scan: report.Scan{
 			Started: started.UTC(), DurationS: e.Clock.Now().Sub(started).Seconds(), Mode: modeName(plan),
 			Elevated: plan.Elevated, Consent: string(decision.Method), Categories: categoryKeys(plan),
+			Partial: stopReason(d.ctx, e) != "", StopReason: stopReason(d.ctx, e),
 		},
 		Items:    items,
 		Summary:  summary,
@@ -227,10 +287,33 @@ func run(args []string, d deps) int {
 	}
 
 	printSummary(d.stderr, doc, reportPath, jsonPath)
+	switch doc.Scan.StopReason {
+	case "cancelled":
+		fmt.Fprint(d.stderr, "Scan interrupted: the report above is partial.\n")
+		return exitCtrlC
+	case "budget":
+		fmt.Fprintf(d.stderr, "Time budget (%s) reached: the report above is partial. Exclude large folders with --exclude, or use --quick.\n", plan.Budget)
+		if !plan.NoOpen && !opts.Yes {
+			offerOpen(stdin, d, e, reportPath)
+		}
+		return exitBudget
+	}
 	if !plan.NoOpen && !opts.Yes {
 		offerOpen(stdin, d, e, reportPath)
 	}
 	return exitOK
+}
+
+// stopReason reports why the scan stopped early: "cancelled" (Ctrl-C) or
+// "budget" (time budget reached during the walk), or "" for a full scan.
+func stopReason(ctx context.Context, e *env.Env) string {
+	switch {
+	case ctx.Err() != nil:
+		return "cancelled"
+	case e.Index != nil && e.Index.Partial:
+		return e.Index.StopReason
+	}
+	return ""
 }
 
 // writeJSON writes the JSON export where --json asked for it.

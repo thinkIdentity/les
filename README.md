@@ -190,6 +190,13 @@ go test ./...         # unit tests + security gates
 ./build.sh --all      # 6 targets must build
 ```
 
+Try it on a generated fake home (structure only, no real or secret-shaped data):
+
+```bash
+go run ./internal/tools/mkhome -persona dev-messy -out /tmp/les-home   # or: clean, compromised
+./bin/les --home /tmp/les-home --out /tmp/les-reports --yes --no-open --json
+```
+
 Rules for anyone working on the code, human or AI:
 [secure_dev_rules.md](secure_dev_rules.md) and [CLAUDE.md](CLAUDE.md).
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
@@ -208,6 +215,8 @@ internal/checks/      Check interface + registry; common/ holds cross-platform c
 internal/engine/      runs checks: filtering, worker pool, timeouts, panic recovery
 internal/score/       domain and overall scores, grade, Top 10, exposure mirror
 internal/report/      HTML/JSON report, CSP, owner-only atomic writes
+internal/fswalk/      single metadata-only walk, skip rules, scoped file access
+internal/tools/mkhome generated fake homes for demos (never shipped)
 internal/testutil/    test spies and fakes (never shipped)
 internal/gates/       security gate tests (never shipped)
 Local-Security-Self-Scan-Tool/   plan, design and review documents

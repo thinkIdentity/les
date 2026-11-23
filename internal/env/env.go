@@ -12,11 +12,14 @@ import (
 	"time"
 
 	"github.com/thinkIdentity/les/internal/coverage"
+	"github.com/thinkIdentity/les/internal/fswalk"
 	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/platform"
 )
 
-// FS is read-only, scope-limited file access (real implementation: B4 fswalk).
+// FS is read-only, scope-limited file access (real implementation:
+// fswalk.FS: scan folder plus declared system paths, no symlinks, no cloud
+// placeholders, every read recorded).
 type FS interface {
 	Stat(name string) (fs.FileInfo, error)
 	ReadDir(name string) ([]fs.DirEntry, error)
@@ -38,7 +41,8 @@ type Clock interface {
 // Env is everything a check may touch.
 type Env struct {
 	Facts  platform.Facts                   // host facts, detected after consent
-	FS     FS                               // nil until B4
+	Index  *fswalk.Index                    // files found by the single walk, by category (nil if no walk)
+	FS     FS                               // scoped file access
 	Run    Runner                           // allow-listed commands
 	Clock  Clock                            // current time
 	Getenv func(name string) (string, bool) // names only are ever reported
