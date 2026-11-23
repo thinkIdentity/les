@@ -52,6 +52,7 @@ flowchart TB
 | C18 | `internal/report` | HTML/JSON render, CSP hash, atomic 0600 write | Golden, hostile names, no external refs | B3 |
 | C19 | `internal/testutil` *(test-only)* | Fake HOME generator, canary generator, fake FS/Runner/Clock | — | B0+ |
 | C20 | `internal/gates` *(test-only)* | Dependency allow-list, no-network, layering, `.gitignore` | Itself | B0 |
+| C21 | `internal/env` | `Env`: the interfaces (`FS`, `Runner`, `Clock`, `Getenv`) that are a check's only route to the OS; built by `cmd/les` after consent | Spy test in `cmd/les` | B1 |
 
 ---
 

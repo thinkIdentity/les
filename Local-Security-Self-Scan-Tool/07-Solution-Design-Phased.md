@@ -109,7 +109,7 @@ flowchart TB
     L4 --> L3 --> L2 --> L1 --> L0
 ```
 
-**How the diagram works:** arrows point *downwards only*. `model` (types such as `Finding` and `Severity`) depends on nothing. `safeexec`, `fswalk` and `platform` wrap the OS, and they are the **only** packages allowed to touch the real file system or run programs. Checks never call `os.ReadFile` or `exec.Command` directly; they receive an `Env` holding these interfaces, which is what makes every check testable with fakes. A CI test (`gates`) parses imports and fails the build if a lower layer imports a higher one or if a check imports `os/exec`.
+**How the diagram works:** arrows point *downwards only*. `model` (types such as `Result` and `Severity`) depends on nothing. `safeexec`, `fswalk` and `platform` wrap the OS, and they are the **only** packages allowed to touch the real file system or run programs. Checks never call `os.ReadFile` or `exec.Command` directly; they receive an `Env` holding these interfaces, which is what makes every check testable with fakes. A CI test (`gates`) parses imports and fails the build if a lower layer imports a higher one or if a check imports `os/exec`.
 
 ---
 
@@ -136,9 +136,9 @@ Each increment lists:
 
 | | |
 |---|---|
-| **Build** | **C05 model** (`Severity`, `Status`, `Domain`, `CheckMeta`, `Finding`, `Evidence` with an **allow-listed field set**). **C02 cli** (flags: `--only`, `--exclude`, `--quick`, `--elevated`, `--yes`, `--out`, `--json`, `--redact-paths`, `--home` (test only), `--no-open`). **C03 consent** (renders the consent text, reads y/N from an `io.Reader`, default No; `--yes` skips the question for scripted use but still prints the consent text to stderr and records `consent: flag` in the report). **C04 scope** (builds `ScanPlan`: categories, roots, exclusions, budget) |
-| **Test contract** | Table tests for flag parsing, including invalid combinations · `TestConsentDefaultIsNo` (empty input, `\n`, `nope`, EOF → declined) · `TestConsentNothingReadBeforeAccept`: a spy `FS` and `Runner` record **zero** calls before consent · `TestScopeExclusions` (paths are normalised; `..` cannot escape) · golden-file test of the consent text for each OS |
-| **Run it** | `./bin/les` → consent screen → `N` → exit code 3, "Nothing was read." · `./bin/les --yes --only os` → prints `ScanPlan` (debug) |
+| **Build** | **C05 model** (`Severity` with zero = unset, `Status` with zero = Unknown, `Domain`, `CheckMeta` + `Validate`, `Result` with a per-result `Severity` override and `Partial`, `Evidence` with an **allow-listed field set**: `path, line, class, prefix, length, age_days, label`; `SanitizeLabel`). **C02 cli**, the canonical flags (09 A6): `--only <keys\|all\|none>`, `--exclude-domain`, `--exclude <path>` (repeatable), `--quick`, `--thorough`, `--fast`, `--elevated`, `--yes`, `--out`, `--json[=-\|=path]`, `--verbose-coverage`, `--redact-paths`, `--home`, `--no-open`, `--debug`, `--version`. **C03 consent**: renders the consent text, then a **category checklist with nothing selected** followed by `[y/N]` (09 A1), read from an `io.Reader`, default No; `--yes` skips the questions but still prints the consent text to stderr and records `consent: flag`. **C04 scope**: builds `ScanPlan` (categories, scan folder, exclusions, report folder, budget) by path arithmetic only; the report folder is always excluded (09 E5). **C21 env**: the `Env` interfaces, built by `cmd/les` only after consent. **C19 testutil**: spy `FS` and `Runner` |
+| **Test contract** | Table tests for flag parsing, including invalid combinations · `TestConsentDefaultIsNo` (empty input, `\n`, `nope`, EOF, reader error, 3 bad answers → declined) · `TestConsentNoCategoriesIsDecline` · `TestConsentNothingReadBeforeAccept`: a spy `FS` and `Runner` record **zero** calls, and `Env` is not built, on every declined path; on acceptance `Env` is built once, after the `[y/N]` prompt · `TestScopeExclusions` (paths are normalised; `..` cannot escape) · golden-file test of the consent text for each OS · `TestNoValueInEvidence` |
+| **Run it** | `./bin/les` → consent screen → choose categories → `N` → exit code 3, "Nothing was read." · `./bin/les --yes --only os` → prints the scan plan (`--debug` adds the plan as JSON) |
 | **Git** | `feat/model`, `feat/cli`, `feat/consent`, `feat/scope` → tag `v0.1.0` |
 | **Exit gate** | 100% branch coverage on `consent`; the spy test is green |
 
@@ -148,7 +148,7 @@ Each increment lists:
 |---|---|
 | **Build** | **C06 platform** (OS, version, arch, home, user, is-admin, hostname alias; one file per OS behind build tags). **C07 safeexec** (`Runner` interface; real runner = **absolute-path allow-list**, argument patterns, 10 s timeout through `context`, 1 MB output cap, empty `PATH`-independent environment; fake runner for tests). **C11 coverage** (records reads, skips, denials, commands with exit code and duration) |
 | **Test contract** | `TestRunnerRejectsUnlisted` (relative path, unlisted binary, unlisted argument → error, nothing run) · `TestRunnerTimeout` (helper process sleeps → killed, returns `ErrTimeout`) · `TestRunnerOutputCap` · `TestRunnerNoShell` (no `sh -c` / `cmd /c`) · per-OS `TestPlatformFacts` against fakes, and one smoke test on the real CI runner · `TestCoverageJSONSchema` |
-| **Run it** | `./bin/les --yes --only none --json -` → JSON with host facts and an empty coverage manifest |
+| **Run it** | `./bin/les --yes --only none --json=-` → JSON with host facts and an empty coverage manifest |
 | **Git** | `feat/platform`, `feat/safeexec`, `feat/coverage` → tag `v0.2.0` |
 | **Exit gate** | Every command in the 08 §D allow-list exists at its absolute path on its CI runner (`TestAllowListPathsExist`, skipped on other OSes) |
 
