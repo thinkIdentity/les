@@ -2,19 +2,25 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/thinkIdentity/les/internal/coverage"
 	"github.com/thinkIdentity/les/internal/env"
+	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/platform"
+	"github.com/thinkIdentity/les/internal/report"
+	"github.com/thinkIdentity/les/internal/safeexec"
 	"github.com/thinkIdentity/les/internal/scope"
 	"github.com/thinkIdentity/les/internal/testutil"
 )
@@ -55,12 +61,28 @@ func (h *harness) deps(stdin io.Reader) deps {
 			return &env.Env{
 				Facts: h.facts,
 				FS:    testutil.SpyFS{Calls: &h.calls},
-				Run:   testutil.SpyRunner{Calls: &h.calls},
+				Run:   hostRunner{spy: testutil.SpyRunner{Calls: &h.calls}},
 				Clock: testutil.FixedClock{T: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)},
 				Cov:   coverage.New(false),
 			}, nil
 		},
 	}
+}
+
+// hostRunner records calls in the spy, except the owner-only icacls commands
+// that writing a report needs on a Windows host: those run for real. (On
+// other hosts owner-only access is chmod and needs no runner.)
+type hostRunner struct{ spy testutil.SpyRunner }
+
+func (h hostRunner) Run(ctx context.Context, id model.CommandID, args ...string) ([]byte, error) {
+	if strings.HasPrefix(string(id), "windows.icacls.") {
+		r, err := safeexec.New(safeexec.Table(runtime.GOOS, nil), safeexec.Options{Cov: coverage.New(false)})
+		if err != nil {
+			return nil, err
+		}
+		return r.Run(ctx, id, args...)
+	}
+	return h.spy.Run(ctx, id, args...)
 }
 
 func (h *harness) run(stdin string, args ...string) int {
@@ -169,7 +191,7 @@ func TestRunYesPrintsPlan(t *testing.T) {
 		"Will never:", "--yes for: sec, os",
 		"Scan plan (consent: flag)", "categories : sec, os",
 		filepath.Join(h.home, "big"), filepath.Join(h.home, "les-reports"),
-		"mode       : fast, quick", `"domains": [`, "system     : Ubuntu 24.04, amd64", "host facts collected",
+		"mode       : fast, quick", `"domains": [`, "system     : Ubuntu 24.04, amd64", "Report      : ",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("stderr missing %q", want)
@@ -231,36 +253,139 @@ func TestRealNewEnv(t *testing.T) {
 	}
 }
 
-// TestRunJSONStdout is the B2 demo: --yes --only none --json=- prints host
-// facts and the coverage manifest as JSON on stdout, and nothing else.
+// TestRunJSONStdout: --yes --only none --json=- prints the report document
+// on stdout (host facts, empty findings, coverage) and nothing else.
 func TestRunJSONStdout(t *testing.T) {
 	h := newHarness(t)
 	if code := h.run("", "--yes", "--only", "none", "--json=-"); code != exitOK {
 		t.Fatalf("exit code = %d\n%s", code, h.stderr.String())
 	}
-	var doc struct {
-		Schema string         `json:"schema"`
-		Tool   map[string]any `json:"tool"`
-		Host   platform.Facts `json:"host"`
-		Scan   struct {
-			Started    string   `json:"started"`
-			Mode       string   `json:"mode"`
-			Elevated   bool     `json:"elevated"`
-			Consent    string   `json:"consent"`
-			Categories []string `json:"categories"`
-		} `json:"scan"`
-		Coverage coverage.Manifest `json:"coverage"`
-	}
+	var doc report.Document
 	dec := json.NewDecoder(bytes.NewReader(h.stdout.Bytes()))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&doc); err != nil {
-		t.Fatalf("stdout is not the expected JSON: %v\n%s", err, h.stdout.String())
+		t.Fatalf("stdout is not the report JSON: %v\n%s", err, h.stdout.String())
 	}
-	if doc.Schema != "les.report/v1" || doc.Tool["version"] != version || doc.Host.OSName != "Ubuntu" ||
-		doc.Scan.Started != "2026-12-01T10:00:00Z" || doc.Scan.Mode != "low-impact" || doc.Scan.Consent != "flag" ||
-		len(doc.Scan.Categories) != 0 || doc.Coverage.Commands == nil {
+	if doc.Schema != report.Schema || doc.Tool.Version != version || doc.Host.OSName != "Ubuntu" ||
+		!doc.Scan.Started.Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) || doc.Scan.Mode != "low-impact" ||
+		doc.Scan.Consent != "flag" || len(doc.Scan.Categories) != 0 || len(doc.Findings) != 0 || doc.Scores.Overall != nil {
 		t.Errorf("unexpected document: %+v", doc)
 	}
+}
+
+// TestRunWritesReport is the B3 demo: a scan writes an owner-only HTML report
+// with the OS-00 result, and --json writes the JSON beside it.
+func TestRunWritesReport(t *testing.T) {
+	h := newHarness(t)
+	if code := h.run("", "--yes", "--only", "os", "--json"); code != exitOK {
+		t.Fatalf("exit code = %d\n%s", code, h.stderr.String())
+	}
+	dir := filepath.Join(h.home, "les-reports")
+	html := filepath.Join(dir, "les-report-2026-12-01-1000.html")
+	page, err := os.ReadFile(html)
+	if err != nil {
+		t.Fatalf("report not written: %v\n%s", err, h.stderr.String())
+	}
+	for _, want := range []string{"OS-00", "Operating system recognised by LES", "Content-Security-Policy", "Ubuntu 24.04"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("report lacks %q", want)
+		}
+	}
+	js, err := os.ReadFile(strings.TrimSuffix(html, ".html") + ".json")
+	if err != nil || !strings.Contains(string(js), `"id": "OS-00"`) {
+		t.Errorf("JSON beside the report: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		for p, want := range map[string]os.FileMode{html: 0o600, dir: 0o700} {
+			if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != want {
+				t.Errorf("%s: mode %v, want %v (%v)", p, fi.Mode().Perm(), want, err)
+			}
+		}
+	}
+	s := h.stderr.String()
+	for _, want := range []string{"Result      : 100/100, grade A · 1 checks: 0 fail, 1 pass, 0 unknown", "Report      : " + html, "JSON        : "} {
+		if !strings.Contains(s, want) {
+			t.Errorf("stderr missing %q:\n%s", want, s)
+		}
+	}
+	// A second scan in the same minute never overwrites the first.
+	h2 := newHarness(t)
+	h2.home = h.home
+	h2.run("", "--yes", "--only", "os")
+	if _, err := os.Stat(filepath.Join(dir, "les-report-2026-12-01-1000-2.html")); err != nil {
+		t.Errorf("second report: %v", err)
+	}
+}
+
+func TestRunJSONToFile(t *testing.T) {
+	h := newHarness(t)
+	path := filepath.Join(t.TempDir(), "out", "r.json")
+	if code := h.run("", "--yes", "--only", "os", "--json="+path); code != exitOK {
+		t.Fatalf("exit code = %d\n%s", code, h.stderr.String())
+	}
+	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), report.Schema) {
+		t.Errorf("JSON file: %v", err)
+	}
+}
+
+func TestRunWriteFailures(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string][]string{
+		"report folder": {"--yes", "--only", "os", "--out", filepath.Join(blocker, "sub")},
+		"json file":     {"--yes", "--only", "os", "--json=" + filepath.Join(blocker, "sub", "r.json")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			if code := h.run("", args...); code != exitWrite {
+				t.Errorf("exit code = %d, want %d\n%s", code, exitWrite, h.stderr.String())
+			}
+		})
+	}
+	h := newHarness(t)
+	d := h.deps(strings.NewReader(""))
+	d.home = func() (string, error) { return blocker, nil } // default --out under a file
+	if code := run([]string{"--yes", "--only", "os", "--json"}, d); code != exitWrite {
+		t.Errorf("exit code = %d, want %d", code, exitWrite)
+	}
+}
+
+// TestRunOfferOpen: interactive runs ask before opening the report (default
+// No); --yes and --no-open never ask.
+func TestRunOfferOpen(t *testing.T) {
+	for _, tt := range []struct {
+		stdin string
+		args  []string
+		opens bool
+		asks  bool
+	}{
+		{"2\ny\ny\n", nil, true, true},
+		{"2\ny\n\n", nil, false, true},
+		{"2\ny\n", nil, false, true}, // EOF at the question = No
+		{"2\ny\ny\n", []string{"--no-open"}, false, false},
+		{"", []string{"--yes", "--only", "os"}, false, false},
+	} {
+		h := newHarness(t)
+		if code := h.run(tt.stdin, tt.args...); code != exitOK {
+			t.Fatalf("%q %v: exit %d\n%s", tt.stdin, tt.args, code, h.stderr.String())
+		}
+		opened := slices.Contains(h.calls.Log(), "run linux.xdgopen.report")
+		asked := strings.Contains(h.stderr.String(), "Open the report in your browser now? [y/N]")
+		if opened != tt.opens || asked != tt.asks {
+			t.Errorf("%q %v: opened=%v asked=%v, want %v/%v", tt.stdin, tt.args, opened, asked, tt.opens, tt.asks)
+		}
+	}
+	// A failing browser launch is reported, not fatal.
+	h := newHarness(t)
+	if code := h.run("2\ny\ny\n"); code != exitOK || !strings.Contains(h.stderr.String(), "Open the file yourself") {
+		t.Errorf("open failure: exit %d\n%s", code, h.stderr.String())
+	}
+	h = newHarness(t)
+	d := h.deps(strings.NewReader("2\ny\ny\n"))
+	d.goos = "plan9" // no open command known: never asks (consent fails first anyway)
+	run(nil, d)
 }
 
 func TestRunRedactPaths(t *testing.T) {
@@ -276,16 +401,6 @@ func TestRunRedactPaths(t *testing.T) {
 	}
 	if !strings.Contains(h.stdout.String(), "redacted-host") {
 		t.Error("redacted host name missing")
-	}
-}
-
-func TestRunJSONFileNotYet(t *testing.T) {
-	h := newHarness(t)
-	if code := h.run("", "--yes", "--only", "os", "--json"); code != exitOK {
-		t.Fatalf("exit code = %d", code)
-	}
-	if h.stdout.Len() != 0 || !strings.Contains(h.stderr.String(), "arrives with the report in v0.3.0") {
-		t.Errorf("stdout=%q stderr=%q", h.stdout.String(), h.stderr.String())
 	}
 }
 

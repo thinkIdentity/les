@@ -19,7 +19,9 @@ const modulePath = "github.com/thinkIdentity/les"
 // per OS (build tags), so every gate that inspects the graph checks all three.
 var targetOSes = []string{"darwin", "linux", "windows"}
 
-// allowedModules is the complete third-party allow-list (08-Components §C).
+// allowedModules is the complete module allow-list (08-Components §C).
+// golang.org/x/sys may appear in test builds only; TestNoNetworkPackages
+// fails if it is ever linked into cmd/les.
 var allowedModules = map[string]bool{
 	modulePath:         true,
 	"golang.org/x/sys": true,
@@ -124,6 +126,9 @@ func TestNoNetworkPackages(t *testing.T) {
 			for _, pkg := range goList(t, goos, "-deps", "-f", "{{.ImportPath}}", "./cmd/les") {
 				if forbiddenNetwork(pkg) {
 					t.Errorf("cmd/les links network package %q (constraint C1)", pkg)
+				}
+				if strings.HasPrefix(pkg, "golang.org/x/sys") {
+					t.Errorf("cmd/les links %q; x/sys is test-only because x/sys/windows imports net (09 A19)", pkg)
 				}
 				for _, testOnly := range []string{"/internal/testutil", "/internal/gates", "/internal/tools/"} {
 					if strings.HasPrefix(pkg, modulePath+testOnly) || pkg == modulePath+strings.TrimSuffix(testOnly, "/") {

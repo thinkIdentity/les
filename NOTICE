@@ -10,4 +10,5 @@ Third-party material included in this product:
 Planned attributions. Copy each copyright line verbatim from the upstream
 LICENSE file in the same change that adds the material:
   - Secret-detection rules adapted from gitleaks (MIT License), increment B5.
-  - golang.org/x/sys (BSD-3-Clause License), increment B3.
+  (golang.org/x/sys is used by a Windows test only and is not part of the
+  distributed binary, so it needs no attribution here.)

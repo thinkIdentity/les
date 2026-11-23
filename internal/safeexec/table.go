@@ -58,6 +58,8 @@ const (
 	WindowsSchtasksXML     model.CommandID = "windows.schtasks.xml"
 	WindowsNetshWlan       model.CommandID = "windows.netsh.wlan"
 	WindowsExplorerReport  model.CommandID = "windows.explorer.report"
+	WindowsIcaclsOwnerFile model.CommandID = "windows.icacls.ownerfile"
+	WindowsIcaclsOwnerDir  model.CommandID = "windows.icacls.ownerdir"
 )
 
 func oneOf(v ...string) Arg { return Arg{Kind: ArgOneOf, Values: v} }
@@ -177,6 +179,15 @@ func windowsTable(root string) []Spec {
 	bde.Admin, bde.Optional = true, true
 	explorer := s(WindowsExplorerReport, root+`\explorer.exe`)
 	explorer.Vars = []Arg{pathArg}
+	// Owner-only access for LES's own report files (README-Architecture §11):
+	// icacls <path> /inheritance:r /grant:r *<own SID>:F. Only the exit code is
+	// used, so the display language does not matter. (x/sys was rejected: it
+	// links the net package, 09 A12.)
+	icacls := func(id model.CommandID, grant string) Spec {
+		sp := s(id, sys32+"icacls.exe")
+		sp.Vars = []Arg{pathArg, oneOf("/inheritance:r"), oneOf("/grant:r"), {Kind: ArgOwnSID, Format: "*%s:" + grant}}
+		return sp
+	}
 
 	return []Spec{
 		ps(WindowsDefenderStatus, "Get-MpComputerStatus"),
@@ -191,5 +202,7 @@ func windowsTable(root string) []Spec {
 		s(WindowsSchtasksXML, sys32+"schtasks.exe", "/query", "/xml"),
 		s(WindowsNetshWlan, sys32+"netsh.exe", "wlan", "show", "profiles"),
 		explorer,
+		icacls(WindowsIcaclsOwnerFile, "F"),
+		icacls(WindowsIcaclsOwnerDir, "(OI)(CI)F"),
 	}
 }

@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-Bo&#43;bqxoSFacjzQTaRxJVgFQVHcFe&#43;7MdApYY/vTAqDQ='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>LES report · laptop-a1 · 2026-12-01 10:42 UTC</title>
+<style>:root{
+  --bg:#f7f7f5; --surface:#ffffff; --surface-2:#f1f1ee; --text:#1c1d1f; --muted:#6b6e74; --border:#e3e3df;
+  --accent:#2f5bea; --accent-soft:#e8eefe;
+  --crit:#c4302b; --high:#d9631e; --med:#a77b00; --low:#4c6ef5; --info:#868e96; --pass:#2b8a3e; --unk:#868e96;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --radius:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#121314; --surface:#1a1b1d; --surface-2:#222326; --text:#e9e9e7; --muted:#9a9da3; --border:#2c2e31;
+    --accent:#7c9bff; --accent-soft:#1e2640;
+    --crit:#ff6b64; --high:#ff9a52; --med:#e0b43c; --low:#8ea2ff; --info:#9a9da3; --pass:#5cc274; --unk:#9a9da3;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121314; --surface:#1a1b1d; --surface-2:#222326; --text:#e9e9e7; --muted:#9a9da3; --border:#2c2e31;
+  --accent:#7c9bff; --accent-soft:#1e2640;
+  --crit:#ff6b64; --high:#ff9a52; --med:#e0b43c; --low:#8ea2ff; --info:#9a9da3; --pass:#5cc274; --unk:#9a9da3;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+.mono{font-family:var(--mono);font-size:.86em}
+.muted{color:var(--muted)}
+.small{font-size:.85em}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}
+h2{font-size:1.05rem}
+h3{font-size:.95rem}
+
+/* top bar */
+.top{border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:5}
+.top .wrap{display:flex;align-items:center;gap:16px;min-height:56px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:12px;letter-spacing:.02em}
+.brand b{font-weight:600}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.seg_unused{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;padding:6px 12px;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface-2);color:var(--text);font-weight:600}
+.iconbtn{background:transparent;border:1px solid var(--border);border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--muted)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:1.1fr 1fr 1.2fr}
+.g4{grid-template-columns:repeat(4,1fr)}
+@media (max-width:860px){.g2,.g3{grid-template-columns:1fr}.g4{grid-template-columns:repeat(2,1fr)}}
+.stack>*+*{margin-top:16px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.between{justify-content:space-between}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:9px 16px;cursor:pointer}
+.btn.primary{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600}
+.btn.primary:disabled{opacity:.35;cursor:not-allowed}
+.btn.ghost{background:transparent}
+.link{background:none;border:0;color:var(--accent);cursor:pointer;padding:0}
+
+/* report */
+.alert{display:flex;gap:12px;align-items:flex-start;border:1px solid color-mix(in srgb,var(--crit) 40%,var(--border));background:color-mix(in srgb,var(--crit) 7%,var(--surface));border-radius:var(--radius);padding:14px 16px}
+.alert b{color:var(--crit)}
+.big{font-size:3.4rem;line-height:1;font-weight:650;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--surface-2);color:var(--muted)}
+.chip b{color:var(--text);font-weight:600}
+.gauge{display:flex;align-items:center;gap:18px}
+.grade{font-size:2rem;font-weight:650}
+.kc{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.kc>div{display:flex;flex-direction:column;gap:6px}
+.kc .num{font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
+.kc .nm{font-size:11.5px;color:var(--muted);line-height:1.3;min-height:30px}
+.kc .bar>i{background:var(--crit)}
+@media (max-width:600px){.kc{grid-template-columns:repeat(3,1fr)}}
+.dcard{padding:16px}
+.dcard .sc{font-size:1.7rem;font-weight:600;font-variant-numeric:tabular-nums}
+.dcard .bar{margin:8px 0}
+.dcard.off{opacity:.5}
+.sev{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.sev::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.sev.critical{color:var(--crit)}.sev.high{color:var(--high)}.sev.medium{color:var(--med)}.sev.low{color:var(--low)}.sev.info{color:var(--info)}
+.status{font-size:12.5px;font-weight:600;white-space:nowrap}
+.status.fail{color:var(--crit)}.status.pass{color:var(--pass)}.status.unknown{color:var(--unk)}
+ol.fixes{margin:0;padding:0;list-style:none;counter-reset:f}
+ol.fixes li{counter-increment:f;display:grid;grid-template-columns:28px 1fr auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--border)}
+ol.fixes li:first-child{border-top:0}
+ol.fixes li::before{content:counter(f);color:var(--muted);font-variant-numeric:tabular-nums;padding-top:1px}
+ol.fixes .cmd{grid-column:2/4;display:flex;gap:8px;align-items:center;background:var(--surface-2);border-radius:6px;padding:7px 10px;font-family:var(--mono);font-size:12px;overflow:auto}
+ol.fixes .cmd span{flex:1;white-space:pre-wrap}
+.copy{border:1px solid var(--border);background:var(--surface);border-radius:6px;font-size:11px;padding:2px 8px;cursor:pointer;color:var(--muted)}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters select,.filters input{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:7px 10px}
+.filters input{flex:1;min-width:160px}
+details.fr{border-top:1px solid var(--border)}
+details.fr summary{list-style:none;display:grid;grid-template-columns:78px 96px 1fr 1.2fr 40px 72px;gap:12px;align-items:center;padding:11px 4px;cursor:pointer}
+details.fr summary::-webkit-details-marker{display:none}
+details.fr summary:hover{background:var(--surface-2)}
+details.fr[open] summary{background:var(--surface-2)}
+.fbody{padding:12px 4px 16px 94px;display:grid;gap:10px;font-size:.92em}
+.fhead{display:grid;grid-template-columns:78px 96px 1fr 1.2fr 40px 72px;gap:12px;padding:0 4px 8px;color:var(--muted);font-size:12px}
+@media (max-width:760px){
+  .fhead{display:none}
+  details.fr summary{grid-template-columns:70px 1fr auto;grid-template-areas:"id t st" "sev ev ev"}
+  details.fr summary>:nth-child(1){grid-area:id}details.fr summary>:nth-child(2){grid-area:sev}
+  details.fr summary>:nth-child(3){grid-area:t}details.fr summary>:nth-child(4){grid-area:ev}
+  details.fr summary>:nth-child(5){display:none}details.fr summary>:nth-child(6){grid-area:st}
+  .fbody{padding-left:4px}
+}
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.self label{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--border);cursor:pointer;font-size:.93em}
+.self label:first-child{border-top:0}
+.self input{accent-color:var(--text);margin-top:3px}
+.cov{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cov dt{color:var(--muted);font-size:12px}.cov dd{margin:2px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:600px){.cov{grid-template-columns:1fr 1fr}}
+.cmds{margin:0;padding:0;list-style:none;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.cmds li{padding:3px 0}
+footer{color:var(--muted);font-size:12.5px;padding:28px 0 40px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion: reduce){.bar>i{transition:none}}
+@media print{
+  .top,.filters,.copy,#reportActions,.noprint{display:none!important}
+  details.fr>.fbody{display:grid!important}
+  body{background:#fff}
+  .card{break-inside:avoid}
+}
+/* report additions */
+.bar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--text)}
+.lead{font-size:1.5rem;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+.notice{border:1px dashed var(--border);border-radius:8px;padding:12px 14px;color:var(--muted);font-size:.9em}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:9px 16px;cursor:pointer}
+.warnbox{border:1px solid color-mix(in srgb,var(--med) 45%,var(--border));background:color-mix(in srgb,var(--med) 8%,var(--surface));border-radius:var(--radius);padding:12px 16px;font-size:.92em}
+.ev{margin:0;padding-left:18px}
+.ev li{padding:2px 0}
+.empty{color:var(--muted);padding:12px 4px}
+main.wrap{padding-top:24px}
+
+</style>
+</head>
+<body data-basename="les-report-2026-12-01-1042">
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">LES</div>
+      <div><b>Local Exposure Scanner</b> <span class="muted small">· security report</span></div>
+    </div>
+    <span class="tag">Local file · no data left this device</span>
+    <button class="iconbtn noprint" id="themeBtn" type="button" title="Toggle light/dark">◐</button>
+  </div>
+</header>
+
+<main class="wrap stack">
+  <div class="row between">
+    <div>
+      <p class="lead" style="margin:0">Security report</p>
+      <p class="muted small mono" style="margin:4px 0 0">laptop-a1 · Ubuntu 24.04 (amd64) · 2026-12-01 10:42 UTC · low-impact · LES 0.3.0-test · consent: interactive</p>
+    </div>
+    <div class="row" id="reportActions">
+      <button class="btn" id="exportBtn" type="button">Export JSON</button>
+      <button class="btn" id="printBtn" type="button">Print / PDF</button>
+    </div>
+  </div>
+
+  
+  
+  <div class="warnbox"><b>Partial scan.</b> Some categories could not be fully checked (see the "low coverage" cards and Unknown results). Unknown results never count as a pass.</div>
+  
+
+  <div class="grid g3">
+    <div class="card">
+      <h3 class="muted" style="font-weight:500">Exposure mirror</h3>
+      
+      <div class="big" style="margin-top:10px">3</div>
+      <div style="margin-top:6px">secrets an infostealer could take right now</div>
+      
+    </div>
+    <div class="card">
+      <h3 class="muted" style="font-weight:500">Overall</h3>
+      <div class="gauge" style="margin-top:10px">
+        <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Overall score">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--surface-2)" stroke-width="10"/>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--text)" stroke-width="10" stroke-linecap="round" stroke-dasharray="138.23 314.16" transform="rotate(-90 60 60)"/>
+          <text x="60" y="67" text-anchor="middle" font-size="26" font-weight="650" fill="var(--text)">44</text>
+        </svg>
+        <div>
+          <div class="grade">F</div>
+          <div class="muted small">1 critical issue open (grade at most B)</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="muted" style="font-weight:500">Open issues along the attack chain</h3>
+      <div class="kc" style="margin-top:14px">
+        <div><span class="num">0</span><span class="nm">1 Poisoned release</span><div class="bar"><i style="width:0%"></i></div></div>
+        <div><span class="num">0</span><span class="nm">2 Installed</span><div class="bar"><i style="width:0%"></i></div></div>
+        <div><span class="num">0</span><span class="nm">3 Runs itself</span><div class="bar"><i style="width:0%"></i></div></div>
+        <div><span class="num">1</span><span class="nm">4 Harvests secrets</span><div class="bar"><i style="width:100%"></i></div></div>
+        <div><span class="num">0</span><span class="nm">5 Sends out</span><div class="bar"><i style="width:0%"></i></div></div>
+        <div><span class="num">0</span><span class="nm">6 Used against you</span><div class="bar"><i style="width:0%"></i></div></div>
+        
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g4">
+    
+    <div class="card dcard">
+      <div class="row between"><h3>Secrets</h3><span class="muted small">25%</span></div>
+      <div class="sc">0</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">✔ 0 · ✖ 1 · ? 0</div>
+    </div>
+    
+    <div class="card dcard">
+      <div class="row between"><h3>OS baseline</h3><span class="muted small">20%</span></div>
+      <div class="sc">100</div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <div class="muted small">✔ 1 · ✖ 0 · ? 0</div>
+    </div>
+    
+    <div class="card dcard off">
+      <div class="row between"><h3>Supply chain</h3><span class="muted small">15%</span></div>
+      <div class="sc">—</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">not selected</div>
+    </div>
+    
+    <div class="card dcard off">
+      <div class="row between"><h3>AI agents &amp; IDE</h3><span class="muted small">10%</span></div>
+      <div class="sc">—</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">not selected</div>
+    </div>
+    
+    <div class="card dcard">
+      <div class="row between"><h3>Git &amp; identity</h3><span class="muted small">10%</span></div>
+      <div class="sc">—</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">✔ 0 · ✖ 0 · ? 1 · <b>low coverage</b></div>
+    </div>
+    
+    <div class="card dcard off">
+      <div class="row between"><h3>Persistence</h3><span class="muted small">10%</span></div>
+      <div class="sc">—</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">not selected</div>
+    </div>
+    
+    <div class="card dcard off">
+      <div class="row between"><h3>Local network</h3><span class="muted small">5%</span></div>
+      <div class="sc">—</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">not selected</div>
+    </div>
+    
+    <div class="card dcard off">
+      <div class="row between"><h3>Browser</h3><span class="muted small">5%</span></div>
+      <div class="sc">—</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="muted small">not selected</div>
+    </div>
+    
+  </div>
+
+  <div class="card">
+    <div class="row between"><h2>Top 10 fixes</h2><span class="muted small">Compromise signals first, then by severity, then quickest wins</span></div>
+    
+    <ol class="fixes" style="margin-top:8px">
+      
+      <li>
+        <div><span class="sev critical">critical</span> <b>SEC-04</b> Title of SEC-04 <span class="muted">(3)</span></div>
+        <div class="muted small">3 min</div>
+        <div class="cmd"><span>fix SEC-04</span><button class="copy noprint" type="button" data-copy="fix SEC-04">copy</button></div>
+      </li>
+      
+    </ol>
+    
+  </div>
+
+  <div class="card">
+    <div class="row between" style="margin-bottom:12px"><h2>All findings <span class="muted small" id="fCount">(3)</span></h2></div>
+    <div class="filters noprint" style="margin-bottom:14px">
+      <select id="fSev" aria-label="Severity"><option value="">All severities</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
+      <select id="fDom" aria-label="Category"><option value="">All categories</option><option value="sec">Secrets</option><option value="os">OS baseline</option><option value="sup">Supply chain</option><option value="aia">AI agents &amp; IDE</option><option value="git">Git &amp; identity</option><option value="per">Persistence</option><option value="net">Local network</option><option value="brw">Browser</option></select>
+      <select id="fSt" aria-label="Result"><option value="">All results</option><option value="fail">Fail</option><option value="pass">Pass</option><option value="unknown">Unknown</option><option value="not_applicable">N/A</option></select>
+      <input id="fQ" type="search" placeholder="Search checks…" aria-label="Search">
+    </div>
+    <div class="fhead"><span>ID</span><span>Severity</span><span>Check</span><span>Evidence (no values)</span><span>Step</span><span>Result</span></div>
+    
+    <details class="fr" data-sev="critical" data-dom="sec" data-st="fail" data-text="sec-04 title of sec-04 sec  ~/.aws/credentials:2 · dev · aws_long_term_key · akia… · 20 chars · 412 days old">
+      <summary>
+        <span class="mono">SEC-04</span>
+        <span class="sev critical">critical</span>
+        <span>Title of SEC-04</span>
+        <span class="trunc muted small">~/.aws/credentials:2 · dev · aws_long_term_key · AKIA… · 20 chars · 412 days old (&#43;2 more)</span>
+        <span class="muted small">4</span>
+        <span class="status fail">✖ Fail</span>
+      </summary>
+      <div class="fbody">
+        
+        <div><b>Why it matters:</b> Because SEC-04</div>
+        <div><b>How to fix:</b> <span class="mono">fix SEC-04</span></div>
+        <div><b>Evidence</b> <span class="muted small">(type, place and size only; never the value)</span>
+          <ul class="ev"><li class="mono">~/.aws/credentials:2 · dev · aws_long_term_key · AKIA… · 20 chars · 412 days old</li></ul>
+          <div class="muted small">…and 3 in total</div></div>
+        
+        <div class="muted small">Effort about 3 min · ATT&amp;CK T1552.001</div>
+      </div>
+    </details>
+    
+    <details class="fr" data-sev="low" data-dom="git" data-st="unknown" data-text="git-01 title of git-01 git git not installed">
+      <summary>
+        <span class="mono">GIT-01</span>
+        <span class="sev low">low</span>
+        <span>Title of GIT-01</span>
+        <span class="trunc muted small">git not installed</span>
+        <span class="muted small">4</span>
+        <span class="status unknown">? Unknown</span>
+      </summary>
+      <div class="fbody">
+        <div><b>Why Unknown:</b> git not installed</div>
+        <div><b>Why it matters:</b> Because GIT-01</div>
+        <div><b>How to fix:</b> <span class="mono">fix GIT-01</span></div>
+        
+        
+        <div class="muted small">Effort about 3 min · ATT&amp;CK T1552.001</div>
+      </div>
+    </details>
+    
+    <details class="fr" data-sev="low" data-dom="os" data-st="pass" data-text="os-00 title of os-00 os  ubuntu 24.04 (amd64)">
+      <summary>
+        <span class="mono">OS-00</span>
+        <span class="sev low">low</span>
+        <span>Title of OS-00</span>
+        <span class="trunc muted small">Ubuntu 24.04 (amd64)</span>
+        <span class="muted small">4</span>
+        <span class="status pass">✔ Pass</span>
+      </summary>
+      <div class="fbody">
+        
+        <div><b>Why it matters:</b> Because OS-00</div>
+        <div><b>How to fix:</b> <span class="mono">fix OS-00</span></div>
+        <div><b>Evidence</b> <span class="muted small">(type, place and size only; never the value)</span>
+          <ul class="ev"><li class="mono">Ubuntu 24.04 (amd64)</li></ul>
+          </div>
+        
+        <div class="muted small">Effort about 3 min · ATT&amp;CK T1552.001</div>
+      </div>
+    </details>
+    
+    <p class="empty" id="fEmpty" hidden>No findings match these filters.</p>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="row between"><h2>Self-check</h2><span class="small"><b id="selfScore">0</b> / 19</span></div>
+      <p class="muted small" style="margin:4px 0 8px">Things a scanner can't see. Answers stay in this page and are never saved.</p>
+      <div class="self" id="self">
+        <label><input type="checkbox" value="SELF-01"> <span>I use passkeys (or an authenticator app) for GitHub</span></label>
+        <label><input type="checkbox" value="SELF-02"> <span>I use passkeys or an authenticator for Google / Microsoft accounts</span></label>
+        <label><input type="checkbox" value="SELF-03"> <span>I use passkeys or an authenticator for my bank</span></label>
+        <label><input type="checkbox" value="SELF-04"> <span>My phone has a screen lock and an authenticator app</span></label>
+        <label><input type="checkbox" value="SELF-05"> <span>I have a SIM-swap / port-out lock with my mobile provider</span></label>
+        <label><input type="checkbox" value="SELF-06"> <span>I use a password manager for all passwords, not notes or spreadsheets</span></label>
+        <label><input type="checkbox" value="SELF-07"> <span>I don&#39;t reuse passwords across important sites</span></label>
+        <label><input type="checkbox" value="SELF-08"> <span>No credentials are in my photo gallery as screenshots</span></label>
+        <label><input type="checkbox" value="SELF-09"> <span>I don&#39;t send credentials to myself on chat apps or email</span></label>
+        <label><input type="checkbox" value="SELF-10"> <span>I keep separate work and personal GitHub accounts</span></label>
+        <label><input type="checkbox" value="SELF-11"> <span>My GitHub tokens are fine-grained and have expiry dates</span></label>
+        <label><input type="checkbox" value="SELF-12"> <span>I use separate browser profiles for work, personal and banking</span></label>
+        <label><input type="checkbox" value="SELF-13"> <span>I don&#39;t log into work systems on this laptop, or I use a separate profile and sign out</span></label>
+        <label><input type="checkbox" value="SELF-14"> <span>I run unknown repos and take-home tests in a VM or sandbox</span></label>
+        <label><input type="checkbox" value="SELF-15"> <span>I review every install command my AI agent proposes</span></label>
+        <label><input type="checkbox" value="SELF-16"> <span>I revoke keys after demos and hackathons</span></label>
+        <label><input type="checkbox" value="SELF-17"> <span>I have checked my email addresses on a breach-notification service (from another device, by my own choice)</span></label>
+        <label><input type="checkbox" value="SELF-18"> <span>I know how to report a suspected compromise to my employer</span></label>
+        <label><input type="checkbox" value="SELF-19"> <span>I have an offline or versioned backup</span></label>
+        
+      </div>
+    </div>
+    <div class="card stack">
+      <div><h2>Coverage &amp; trust</h2><p class="muted small" style="margin:4px 0 0">Exactly what this scan did and didn't touch.</p></div>
+      <dl class="cov">
+        <div><dt>Files seen</dt><dd>12</dd></div>
+        <div><dt>Content read</dt><dd>1</dd></div>
+        <div><dt>Network requests</dt><dd>0</dd></div>
+        <div><dt>Commands run</dt><dd>1</dd></div>
+        <div><dt>Checks run</dt><dd>3</dd></div>
+        <div><dt>Unknown</dt><dd>1</dd></div>
+      </dl>
+      <div><h3 style="margin-bottom:6px">Skipped</h3><ul class="cmds"><li>placeholder: 1</li></ul></div>
+      <div><h3 style="margin-bottom:6px">Not allowed to read</h3><ul class="cmds"><li>/home/u/Desktop (tcc_declined)</li></ul></div>
+      <div><h3 style="margin-bottom:6px">Local commands executed</h3>
+        <ul class="cmds"><li>/usr/bin/lsblk -J → exit 0, 5 ms</li></ul></div>
+      <div class="notice">This report shows <i>where</i> secrets are, never their values. It is saved so that only you can open it. Delete it once you've acted on it.</div>
+    </div>
+  </div>
+</main>
+
+<footer class="wrap">LES 0.3.0-test · schema les.report/v1 · generated 2026-12-01 10:42 UTC on this device. This page makes no network requests (enforced by its Content-Security-Policy).</footer>
+
+<script type="application/json" id="les-data">{"schema":"les.report/v1","tool":{"version":"0.3.0-test"},"host":{"os":"linux","os_name":"Ubuntu","os_version":"24.04","arch":"amd64","hostname":"laptop-a1","user":"dev","home":"/home/u","is_admin":false},"scan":{"started":"2026-12-01T10:42:00Z","duration_s":1.5,"mode":"low-impact","elevated":false,"consent":"interactive","categories":["sec","os","git"]},"scores":{"overall":44,"grade":"F","cap_reason":"1 critical issue open (grade at most B)","partial":true,"domains":[{"domain":"sec","name":"Secrets","weight":25,"selected":true,"score":0,"pass":0,"fail":1,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false},{"domain":"os","name":"OS baseline","weight":20,"selected":true,"score":100,"pass":1,"fail":0,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false},{"domain":"sup","name":"Supply chain","weight":15,"selected":false,"score":null,"pass":0,"fail":0,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false},{"domain":"aia","name":"AI agents \u0026 IDE","weight":10,"selected":false,"score":null,"pass":0,"fail":0,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false},{"domain":"git","name":"Git \u0026 identity","weight":10,"selected":true,"score":null,"pass":0,"fail":0,"unknown":1,"not_applicable":0,"confidence":0,"low_coverage":true},{"domain":"per","name":"Persistence","weight":10,"selected":false,"score":null,"pass":0,"fail":0,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false},{"domain":"net","name":"Local network","weight":5,"selected":false,"score":null,"pass":0,"fail":0,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false},{"domain":"brw","name":"Browser","weight":5,"selected":false,"score":null,"pass":0,"fail":0,"unknown":0,"not_applicable":0,"confidence":1,"low_coverage":false}],"top":[{"id":"SEC-04","title":"Title of SEC-04","severity":"critical","count":3,"effort_min":3}],"exposure_mirror":{"available":true,"total":3,"by_check":{"SEC-04":3}},"kill_chain":[0,0,0,0,1,0,0],"indicators":[]},"findings":[{"id":"SEC-04","title":"Title of SEC-04","domain":"sec","severity":"critical","status":"fail","killchain_step":4,"evidence":[{"path":"~/.aws/credentials","line":2,"class":"aws_long_term_key","prefix":"AKIA","length":20,"age_days":412,"label":"dev"}],"count":3,"why":"Because SEC-04","fix":"fix SEC-04","effort_min":3,"refs":["ATT\u0026CK T1552.001"]},{"id":"GIT-01","title":"Title of GIT-01","domain":"git","severity":"low","status":"unknown","killchain_step":4,"reason":"git not installed","why":"Because GIT-01","fix":"fix GIT-01","effort_min":3,"refs":["ATT\u0026CK T1552.001"]},{"id":"OS-00","title":"Title of OS-00","domain":"os","severity":"low","status":"pass","killchain_step":4,"evidence":[{"label":"Ubuntu 24.04 (amd64)"}],"count":1,"why":"Because OS-00","fix":"fix OS-00","effort_min":3,"refs":["ATT\u0026CK T1552.001"]}],"coverage":{"files_seen":12,"files_content_scanned":1,"bytes_read":40,"skipped":{"placeholder":1},"denied":[{"path":"/home/u/Desktop","reason":"tcc_declined"}],"commands":[{"id":"linux.lsblk","cmd":"/usr/bin/lsblk -J","exit":0,"ms":5}]}}</script>
+<script>(() => {
+'use strict';
+// LES report script. It never fetches, stores or sends anything: the page's
+// Content-Security-Policy blocks all network access and allows only this
+// script (by hash). The report is fully readable without it.
+const $ = (id) => document.getElementById(id);
+const data = JSON.parse($('les-data').textContent);
+
+// Theme: follow the system, then cycle light / dark on click (not saved).
+const themeBtn = $('themeBtn');
+if (themeBtn) themeBtn.addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark'
+    : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+});
+
+// Findings filters.
+const rows = Array.from(document.querySelectorAll('details.fr'));
+const fSev = $('fSev'), fDom = $('fDom'), fSt = $('fSt'), fQ = $('fQ');
+function applyFilters() {
+  const q = (fQ.value || '').trim().toLowerCase();
+  let shown = 0;
+  for (const r of rows) {
+    const ok = (!fSev.value || r.dataset.sev === fSev.value) &&
+      (!fDom.value || r.dataset.dom === fDom.value) &&
+      (!fSt.value || r.dataset.st === fSt.value) &&
+      (!q || r.dataset.text.includes(q));
+    r.hidden = !ok;
+    if (ok) shown++;
+  }
+  $('fCount').textContent = '(' + shown + ' of ' + rows.length + ')';
+  $('fEmpty').hidden = shown !== 0;
+}
+if (fSev) {
+  // Start on failures when there are any, otherwise show everything.
+  if (rows.some((r) => r.dataset.st === 'fail')) fSt.value = 'fail';
+  [fSev, fDom, fSt].forEach((el) => el.addEventListener('change', applyFilters));
+  fQ.addEventListener('input', applyFilters);
+  applyFilters();
+}
+
+// Self-check: answers live in this page only.
+const self = Array.from(document.querySelectorAll('#self input[type=checkbox]'));
+const selfScore = $('selfScore');
+function updateSelf() { selfScore.textContent = String(self.filter((c) => c.checked).length); }
+self.forEach((c) => c.addEventListener('change', updateSelf));
+
+// Copy buttons for fix commands.
+document.querySelectorAll('button.copy').forEach((b) => b.addEventListener('click', () => {
+  const text = b.dataset.copy || '';
+  const done = () => { b.textContent = 'copied'; setTimeout(() => { b.textContent = 'copy'; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => {});
+  }
+}));
+
+// Export JSON (a local download; nothing is sent anywhere). Self-check
+// answers are included only if the user ticked any.
+const exportBtn = $('exportBtn');
+if (exportBtn) exportBtn.addEventListener('click', () => {
+  const out = Object.assign({}, data);
+  const ticked = self.filter((c) => c.checked).map((c) => c.value);
+  if (ticked.length) out.self_attestation = { score: ticked.length, of: self.length, answered_yes: ticked };
+  const blob = new Blob([JSON.stringify(out, null, 2) + '\n'], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (document.body.dataset.basename || 'les-report') + '.json';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+});
+
+const printBtn = $('printBtn');
+if (printBtn) printBtn.addEventListener('click', () => window.print());
+})();
+</script>
+</body>
+</html>
