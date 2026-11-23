@@ -66,6 +66,7 @@ var pathArg = Arg{Kind: ArgPath}
 
 // Table returns the allow-list for goos (08-Components §D, updated by 09 B
 // and F). It is built for every OS on every host so tests can check them all.
+// getenv is used only for %SystemRoot% on Windows; nil means os.Getenv.
 func Table(goos string, getenv func(string) string) []Spec {
 	switch goos {
 	case "darwin":
