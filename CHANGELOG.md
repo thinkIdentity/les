@@ -7,7 +7,11 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.2.0] - B2: platform facts, safe exec and coverage
+## [0.2.1] - B2: platform facts, safe exec and coverage
+
+> B2 is released as **v0.2.1**. Tag `v0.2.0` was created by mistake on the B1
+> merge commit (`947846d`, the same code as v0.1.0) before B2 was merged; it
+> contains no B2 code and is withdrawn. Do not build from it.
 
 ### Added
 - `internal/safeexec` (C07): the only way LES runs programs. Commands are addressed by ID
