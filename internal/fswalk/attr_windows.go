@@ -23,6 +23,9 @@ const (
 //   - files and folders whose data is in the cloud are skipped (C7).
 func newOSAttr(string, *coverage.Recorder) attrFunc { return windowsAttr }
 
+// fileAttr is the metadata check FS uses before reading a file.
+func fileAttr(path string, info fs.FileInfo, _ bool) string { return windowsAttr(path, info, false) }
+
 func windowsAttr(_ string, info fs.FileInfo, isDir bool) string {
 	d, ok := info.Sys().(*syscall.Win32FileAttributeData)
 	if !ok {

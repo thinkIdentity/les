@@ -268,7 +268,7 @@ func TestRealNewEnvWalks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var progressCalls int
-	e, err := newEnv(context.Background(), scope.Plan{Fast: true, Root: home, Domains: []model.Domain{model.Secrets}, Budget: time.Minute},
+	e, err := newEnv(context.Background(), scope.Plan{Fast: true, Root: home, Domains: []model.Domain{model.Secrets}, Budget: time.Minute, VerboseCoverage: true},
 		func(fswalk.Progress) { progressCalls++ })
 	if err != nil {
 		t.Fatal(err)
@@ -276,8 +276,14 @@ func TestRealNewEnvWalks(t *testing.T) {
 	if e.Index == nil || len(e.Index.Files(fswalk.CatDotenv)) != 2 || e.Index.Partial {
 		t.Fatalf("index = %+v", e.Index.Counts())
 	}
-	if m := e.Cov.Manifest(); m.FilesSeen == 0 || m.Indexed["dotenv"] != 2 || m.FilesContentScanned != 0 {
-		t.Errorf("coverage = %+v (the walk must read no file contents)", m)
+	m := e.Cov.Manifest()
+	if m.FilesSeen == 0 || m.Indexed["dotenv"] != 2 {
+		t.Errorf("coverage = %+v", m)
+	}
+	for _, r := range m.Reads { // only system files (Linux mountinfo) may have been read
+		if strings.HasPrefix(r, home) {
+			t.Errorf("the walk read a file in the scan folder: %s", r)
+		}
 	}
 	if b, err := e.FS.ReadFile(filepath.Join(home, ".zshrc"), 100); err != nil || len(b) == 0 {
 		t.Errorf("scoped FS read in scan folder: %q %v", b, err)

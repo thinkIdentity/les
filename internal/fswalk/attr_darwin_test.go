@@ -47,6 +47,13 @@ func TestWalkerPlaceholder_darwin(t *testing.T) {
 	if got := attr(root, fakeInfo{&st}, true); got != "" {
 		t.Errorf("local folder on another device = %q", got)
 	}
+	if fileAttr(root, fakeInfo{&st}, false) != "" || fileAttr(root, fakeInfo{nil}, false) != "" {
+		t.Error("fileAttr false positive")
+	}
+	st.Flags = sfDataless
+	if fileAttr(root, fakeInfo{&st}, false) != coverage.SkipPlaceholder {
+		t.Error("fileAttr missed a dataless file")
+	}
 	if isNetworkFS(root) || isNetworkFS("/does/not/exist") {
 		t.Error("isNetworkFS on a local or missing path")
 	}

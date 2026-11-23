@@ -28,6 +28,11 @@ func newOSAttr(_ string, cov *coverage.Recorder) attrFunc {
 	return mountAttr(mounts)
 }
 
+// fileAttr is the metadata check FS uses before reading a file. Linux has no
+// cloud placeholders, and mounts matter only for folders, so it is a no-op
+// and needs no mountinfo read.
+func fileAttr(string, fs.FileInfo, bool) string { return "" }
+
 func mountAttr(mounts []string) attrFunc {
 	return func(path string, _ fs.FileInfo, isDir bool) string {
 		if isDir && slices.Contains(mounts, filepath.Clean(path)) {

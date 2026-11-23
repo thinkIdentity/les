@@ -68,7 +68,7 @@ func TestWalkIndexesAndSkips(t *testing.T) {
 	if err := os.WriteFile(big, make([]byte, MaxTextSize+1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ix, cov := walk(t, Options{Root: root, Exclusions: []string{filepath.Join(root, "excluded")}, GOOS: "darwin", IndexText: true})
+	ix, cov := walk(t, Options{Root: root, Exclusions: []string{filepath.Join(root, "excluded")}, GOOS: "darwin", IndexText: true, Cov: coverage.New(true)})
 
 	want := map[Category][]string{
 		CatDotenv:     {".env"},
@@ -97,9 +97,10 @@ func TestWalkIndexesAndSkips(t *testing.T) {
 			t.Errorf("skipped[%s] = %d, want %d (all: %v)", reason, cov.Skipped[reason], n, cov.Skipped)
 		}
 	}
-	if cov.Indexed["dotenv"] != 1 || cov.FilesSeen != ix.Seen || ix.Seen == 0 || cov.FilesContentScanned != 0 {
-		t.Errorf("coverage = %+v; the walk must read no file contents", cov)
+	if cov.Indexed["dotenv"] != 1 || cov.FilesSeen != ix.Seen || ix.Seen == 0 {
+		t.Errorf("coverage = %+v", cov)
 	}
+	NoReadsUnder(t, cov, root)
 	e := ix.Files(CatSSH)[0]
 	if e.Path != filepath.Join(root, ".ssh", "id_ed25519") || e.Size != int64(len(".ssh/id_ed25519")) || e.ModTime.IsZero() {
 		t.Errorf("entry = %+v", e)
@@ -311,6 +312,19 @@ func TestFSScoped(t *testing.T) {
 	m := cov.Manifest()
 	if m.FilesContentScanned != 3 || m.Skipped[coverage.SkipPlaceholder] != 1 || len(m.Reads) != 3 {
 		t.Errorf("coverage = %+v", m)
+	}
+}
+
+// NoReadsUnder fails if any file inside root was read. The walk reads names
+// and metadata only; the one system file it may read (Linux
+// /proc/self/mountinfo, for network mounts) is outside every scan folder and
+// is recorded openly. cov must come from a verbose recorder.
+func NoReadsUnder(t *testing.T, cov coverage.Manifest, root string) {
+	t.Helper()
+	for _, r := range cov.Reads {
+		if within(matcher{fold: runtime.GOOS != "linux"}, root, r) {
+			t.Errorf("the walk read file contents: %s", r)
+		}
 	}
 }
 
