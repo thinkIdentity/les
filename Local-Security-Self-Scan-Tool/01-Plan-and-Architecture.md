@@ -176,7 +176,7 @@ flowchart TB
 flowchart LR
     A[Dev workstation<br/>agent in project folder only] --> B[PR]
     B --> C1[go vet + gofmt + tests + fuzz]
-    B --> C2[Dependency gate<br/>allow-list = stdlib + x/sys<br/>go.sum hashes, version ≥ 7 days old]
+    B --> C2[Dependency gate<br/>allow-list = stdlib + x/sys in tests<br/>go.sum hashes, version ≥ 7 days old]
     B --> C3[No-network gate<br/>go list -deps ∌ net, net/http, crypto/tls]
     B --> C5[Canary test<br/>0 seeded secrets in output]
     C1 & C2 & C3 & C5 --> D[Reproducible build<br/>-trimpath, CGO_ENABLED=0]
@@ -192,7 +192,7 @@ flowchart LR
 
 | Rule (from `secure_dev_rules.md`) | How it applies to the **build process** | How it applies to the **product** |
 |------|---------------------------|---------------------------|
-| Prefer the standard library | Allow-list: stdlib + `golang.org/x/sys` only | Same; checks report missing cooldown settings to users |
+| Prefer the standard library | Allow-list: stdlib only in the binary; `golang.org/x/sys` only in one Windows test (it links `net`, 09 A19) | Same; checks report missing cooldown settings to users |
 | Well-known packages only; check the exact name | `golang.org/x/sys` is checked on pkg.go.dev, and the import path is written out exactly | SUP checks flag non-default or `http://` registries |
 | No version under 7 days old; pin exact versions; lockfile with hashes | `go.mod` pins exact versions; `go.sum` holds hashes; the CI gate rejects modules newer than 7 days | SUP-01..05 check the user's cooldown, `save-exact` and lockfile settings |
 | Don't run install commands without approval | Install commands (Go toolchain, `x/sys`) are **listed for the maintainer to approve**, not run by an AI agent | The tool installs nothing (C3) |

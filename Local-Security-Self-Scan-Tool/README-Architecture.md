@@ -90,7 +90,8 @@ type Env struct {
 
 Rules, enforced by `internal/gates`:
 - `checks/*` may not import `os`, `os/exec`, `io/fs` (for opening files) or `syscall`. They use `Env`.
-- Only `platform`, `safeexec` and `fswalk` may import `os/exec` or `syscall`, or call `golang.org/x/sys`.
+- Only `platform`, `safeexec` and `fswalk` may import `os/exec` or `syscall`. `golang.org/x/sys` is never linked (it imports `net`); it appears in one Windows test only.
+- Checks register with `internal/checks` (layer 2), which the engine reads, so a check never imports the engine.
 - `model` imports nothing internal.
 
 ---
@@ -210,10 +211,10 @@ stateDiagram-v2
 ```go
 type Check interface {
     Meta() model.CheckMeta
-    Run(ctx context.Context, env *env.Env) []model.Result
+    Run(ctx context.Context, e *env.Env) model.Result   // exactly one result for Meta().ID
 }
 
-func init() { registry.Register(&dotEnvFiles{}) }   // each check file self-registers
+func init() { checks.Register(dotEnvFiles{}) }   // each check file self-registers; Register panics on invalid metadata
 ```
 
 **Execution:**
@@ -331,7 +332,7 @@ type Runner interface {
 | Assets | CSS + about 15 KB of vanilla JS embedded with `//go:embed`; no framework, fonts or CDN |
 | CSP | `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-…'; img-src data:; base-uri 'none'; form-action 'none'">`. The hash is computed **at render time**: `report` takes the SHA-256 of the embedded JS (about 15 KB, well under a millisecond, once per scan). There is no `go generate` step and nothing can drift. A test parses the rendered page and checks that the CSP hash matches the inline script |
 | Data to JS | Findings are passed as a `<script type="application/json">` block, which `html/template` escapes safely; the JS reads it with `JSON.parse` |
-| Write | `os.CreateTemp(dir)` → write → `Sync` → `Chmod 0600` → `Rename`. On Windows the ACL is set to owner-only through `x/sys/windows` |
+| Write | `os.CreateTemp(dir)` → owner-only → write → `Sync` → `Rename`; any failure removes the temp file. Owner-only = mode 0600 (folder 0700) on Unix; on Windows `icacls <file> /inheritance:r /grant:r *<own SID>:F` through the allow-list (not `x/sys`, which links `net`). A new report never overwrites an old one (`-2`, `-3` …) |
 | Naming | `les-report-YYYY-MM-DD-HHMM.html`; never overwrites an existing file (adds `-2`) |
 | JSON | Same model, schema `les.report/v1`, allow-listed fields only |
 
@@ -449,9 +450,9 @@ File skeleton:
 ```go
 // internal/checks/common/sec10_dotenv.go
 type dotEnvFiles struct{}
-func init() { registry.Register(dotEnvFiles{}) }
+func init() { checks.Register(dotEnvFiles{}) }
 func (dotEnvFiles) Meta() model.CheckMeta { return model.CheckMeta{ID: "SEC-10", /* … */} }
-func (dotEnvFiles) Run(ctx context.Context, e *env.Env) []model.Result { /* query e.Index.Category("dotenv") */ }
+func (dotEnvFiles) Run(ctx context.Context, e *env.Env) model.Result { /* query e.Index.Category("dotenv") */ }
 ```
 
 ---

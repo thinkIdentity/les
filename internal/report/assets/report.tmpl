@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{{.CSPHash}}'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>LES report · {{.Doc.Host.Hostname}} · {{.Started}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body data-basename="{{.Basename}}">
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">LES</div>
+      <div><b>Local Exposure Scanner</b> <span class="muted small">· security report</span></div>
+    </div>
+    <span class="tag">Local file · no data left this device</span>
+    <button class="iconbtn noprint" id="themeBtn" type="button" title="Toggle light/dark">◐</button>
+  </div>
+</header>
+
+<main class="wrap stack">
+  <div class="row between">
+    <div>
+      <p class="lead" style="margin:0">Security report</p>
+      <p class="muted small mono" style="margin:4px 0 0">{{.Doc.Host.Hostname}} · {{.Doc.Host.OSName}} {{.Doc.Host.OSVersion}} ({{.Doc.Host.Arch}}) · {{.Started}} · {{.Doc.Scan.Mode}} · LES {{.Doc.Tool.Version}} · consent: {{.Doc.Scan.Consent}}</p>
+    </div>
+    <div class="row" id="reportActions">
+      <button class="btn" id="exportBtn" type="button">Export JSON</button>
+      <button class="btn" id="printBtn" type="button">Print / PDF</button>
+    </div>
+  </div>
+
+  {{if .Doc.Scores.Indicators}}
+  <div class="alert" role="alert">
+    <span aria-hidden="true">⚠</span>
+    <div><b>Possible compromise signals:</b> {{range $i, $id := .Doc.Scores.Indicators}}{{if $i}}, {{end}}{{$id}}{{end}}.
+    <div class="small muted" style="margin-top:4px">If you think you've been hit: disconnect, then sign out of all sessions and rotate keys <i>from another device</i>. Tell your employer's security team if work accounts were used here.</div></div>
+  </div>
+  {{end}}
+  {{if .Doc.Scores.Partial}}
+  <div class="warnbox"><b>Partial scan.</b> Some categories could not be fully checked (see the "low coverage" cards and Unknown results). Unknown results never count as a pass.</div>
+  {{end}}
+
+  <div class="grid g3">
+    <div class="card">
+      <h3 class="muted" style="font-weight:500">Exposure mirror</h3>
+      {{if .Doc.Scores.Mirror.Available}}
+      <div class="big" style="margin-top:10px">{{.Doc.Scores.Mirror.Total}}</div>
+      <div style="margin-top:6px">secrets an infostealer could take right now</div>
+      {{else}}
+      <div class="big muted" style="margin-top:10px">—</div>
+      <div style="margin-top:6px" class="muted">Secrets were not scanned{{if not .SecretsSelected}} (category not selected){{else}} (secret checks arrive in a later version){{end}}.</div>
+      {{end}}
+    </div>
+    <div class="card">
+      <h3 class="muted" style="font-weight:500">Overall</h3>
+      <div class="gauge" style="margin-top:10px">
+        <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Overall score">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--surface-2)" stroke-width="10"/>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="var(--text)" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{.GaugeDash}}" transform="rotate(-90 60 60)"/>
+          <text x="60" y="67" text-anchor="middle" font-size="26" font-weight="650" fill="var(--text)">{{if .Doc.Scores.Overall}}{{deref .Doc.Scores.Overall}}{{else}}–{{end}}</text>
+        </svg>
+        <div>
+          <div class="grade">{{if .Doc.Scores.Grade}}{{.Doc.Scores.Grade}}{{else}}–{{end}}</div>
+          <div class="muted small">{{if .Doc.Scores.CapReason}}{{.Doc.Scores.CapReason}}{{else if not .Doc.Scores.Overall}}not scored: no check gave a pass or fail{{else}}out of 100{{end}}</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="muted" style="font-weight:500">Open issues along the attack chain</h3>
+      <div class="kc" style="margin-top:14px">
+        {{range .Steps}}<div><span class="num">{{.Count}}</span><span class="nm">{{.N}} {{.Name}}</span><div class="bar"><i style="width:{{.Pct}}%"></i></div></div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g4">
+    {{range .Doc.Scores.Domains}}
+    <div class="card dcard{{if not .Selected}} off{{end}}">
+      <div class="row between"><h3>{{.Name}}</h3><span class="muted small">{{.Weight}}%</span></div>
+      <div class="sc">{{if .Score}}{{deref .Score}}{{else}}—{{end}}</div>
+      <div class="bar"><i style="width:{{if .Score}}{{deref .Score}}{{else}}0{{end}}%"></i></div>
+      <div class="muted small">{{if not .Selected}}not selected{{else}}✔ {{.Pass}} · ✖ {{.Fail}} · ? {{.Unknown}}{{if .LowCoverage}} · <b>low coverage</b>{{end}}{{end}}</div>
+    </div>
+    {{end}}
+  </div>
+
+  <div class="card">
+    <div class="row between"><h2>Top 10 fixes</h2><span class="muted small">Compromise signals first, then by severity, then quickest wins</span></div>
+    {{if .Doc.Scores.Top}}
+    <ol class="fixes" style="margin-top:8px">
+      {{range .Top}}
+      <li>
+        <div><span class="sev {{.Severity}}">{{.Severity}}</span> <b>{{.ID}}</b> {{.Title}}{{if gt .Count 1}} <span class="muted">({{.Count}})</span>{{end}}</div>
+        <div class="muted small">{{.EffortMin}} min</div>
+        {{if .Fix}}<div class="cmd"><span>{{.Fix}}</span><button class="copy noprint" type="button" data-copy="{{.Fix}}">copy</button></div>{{end}}
+      </li>
+      {{end}}
+    </ol>
+    {{else}}
+    <p class="empty">Nothing to fix among the checks that ran.</p>
+    {{end}}
+  </div>
+
+  <div class="card">
+    <div class="row between" style="margin-bottom:12px"><h2>All findings <span class="muted small" id="fCount">({{len .Doc.Findings}})</span></h2></div>
+    <div class="filters noprint" style="margin-bottom:14px">
+      <select id="fSev" aria-label="Severity"><option value="">All severities</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
+      <select id="fDom" aria-label="Category"><option value="">All categories</option>{{range .DomainList}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select>
+      <select id="fSt" aria-label="Result"><option value="">All results</option><option value="fail">Fail</option><option value="pass">Pass</option><option value="unknown">Unknown</option><option value="not_applicable">N/A</option></select>
+      <input id="fQ" type="search" placeholder="Search checks…" aria-label="Search">
+    </div>
+    <div class="fhead"><span>ID</span><span>Severity</span><span>Check</span><span>Evidence (no values)</span><span>Step</span><span>Result</span></div>
+    {{range .Doc.Findings}}
+    <details class="fr" data-sev="{{.Severity}}" data-dom="{{.Domain}}" data-st="{{.Status}}" data-text="{{searchText .}}">
+      <summary>
+        <span class="mono">{{.ID}}</span>
+        <span class="sev {{.Severity}}">{{.Severity}}</span>
+        <span>{{.Title}}</span>
+        <span class="trunc muted small">{{evidenceSummary .}}</span>
+        <span class="muted small">{{if .KillChainStep}}{{.KillChainStep}}{{else}}—{{end}}</span>
+        <span class="status {{.Status}}">{{statusLabel .Status}}</span>
+      </summary>
+      <div class="fbody">
+        {{if .Reason}}<div><b>Why Unknown:</b> {{.Reason}}</div>{{end}}
+        <div><b>Why it matters:</b> {{.Why}}</div>
+        {{if .Fix}}<div><b>How to fix:</b> <span class="mono">{{.Fix}}</span></div>{{end}}
+        {{if .Evidence}}<div><b>Evidence</b> <span class="muted small">(type, place and size only; never the value)</span>
+          <ul class="ev">{{range .Evidence}}<li class="mono">{{evidenceLine .}}</li>{{end}}</ul>
+          {{if gt .Count (len .Evidence)}}<div class="muted small">…and {{.Count}} in total</div>{{end}}</div>{{end}}
+        {{if .Partial}}<div class="muted small">Partial: some candidate files were skipped or truncated.</div>{{end}}
+        <div class="muted small">Effort about {{.EffortMin}} min{{if .Refs}} · {{range $i, $r := .Refs}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}</div>
+      </div>
+    </details>
+    {{end}}
+    <p class="empty" id="fEmpty" hidden>No findings match these filters.</p>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="row between"><h2>Self-check</h2><span class="small"><b id="selfScore">0</b> / {{len .Self}}</span></div>
+      <p class="muted small" style="margin:4px 0 8px">Things a scanner can't see. Answers stay in this page and are never saved.</p>
+      <div class="self" id="self">
+        {{range .Self}}<label><input type="checkbox" value="{{.ID}}"> <span>{{.Text}}</span></label>
+        {{end}}
+      </div>
+    </div>
+    <div class="card stack">
+      <div><h2>Coverage &amp; trust</h2><p class="muted small" style="margin:4px 0 0">Exactly what this scan did and didn't touch.</p></div>
+      <dl class="cov">
+        <div><dt>Files seen</dt><dd>{{.Doc.Coverage.FilesSeen}}</dd></div>
+        <div><dt>Content read</dt><dd>{{.Doc.Coverage.FilesContentScanned}}</dd></div>
+        <div><dt>Network requests</dt><dd>0</dd></div>
+        <div><dt>Commands run</dt><dd>{{len .Doc.Coverage.Commands}}</dd></div>
+        <div><dt>Checks run</dt><dd>{{len .Doc.Findings}}</dd></div>
+        <div><dt>Unknown</dt><dd>{{.Unknowns}}</dd></div>
+      </dl>
+      {{if .Skipped}}<div><h3 style="margin-bottom:6px">Skipped</h3><ul class="cmds">{{range .Skipped}}<li>{{.Reason}}: {{.Count}}</li>{{end}}</ul></div>{{end}}
+      {{if .Doc.Coverage.Denied}}<div><h3 style="margin-bottom:6px">Not allowed to read</h3><ul class="cmds">{{range .Doc.Coverage.Denied}}<li>{{.Path}} ({{.Reason}})</li>{{end}}</ul></div>{{end}}
+      <div><h3 style="margin-bottom:6px">Local commands executed</h3>
+        <ul class="cmds">{{range .Doc.Coverage.Commands}}<li>{{.Line}} → {{if .Error}}{{.Error}}{{else}}exit {{.Exit}}{{end}}, {{.Ms}} ms</li>{{else}}<li>none</li>{{end}}</ul></div>
+      <div class="notice">This report shows <i>where</i> secrets are, never their values. It is saved so that only you can open it. Delete it once you've acted on it.</div>
+    </div>
+  </div>
+</main>
+
+<footer class="wrap">LES {{.Doc.Tool.Version}} · schema {{.Doc.Schema}} · generated {{.Started}} on this device. This page makes no network requests (enforced by its Content-Security-Policy).</footer>
+
+<script type="application/json" id="les-data">{{.Doc}}</script>
+<script>{{.Script}}</script>
+</body>
+</html>

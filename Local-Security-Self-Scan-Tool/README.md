@@ -15,7 +15,7 @@ Build one downloadable program that a macOS, Windows or Linux/Unix user runs on 
 
 | # | Question | Recommendation | Detail |
 |---|----------|----------------|--------|
-| 1 | **Which language?** | **Go.** The only module outside the standard library is `golang.org/x/sys`, which the Go team maintains. | [01 §4](01-Plan-and-Architecture.md#4-language-decision) |
+| 1 | **Which language?** | **Go.** The binary uses only the standard library. `golang.org/x/sys` (Go team) is used by one Windows test only, because it links networking code (09 A19). | [01 §4](01-Plan-and-Architecture.md#4-language-decision) |
 | 2 | **Separate builds or one universal package?** | **One codebase and one product, built into a separate signed binary for each OS and CPU** (6 binaries). Go build tags keep the OS-specific checks apart. A single file that runs on all three operating systems is not a realistic option. | [01 §5](01-Plan-and-Architecture.md#5-one-universal-package-or-three-separate-builds) |
 | 3 | **What should the dashboard look like?** | A single offline HTML file built around the **"exposure mirror"** idea: a large count of secrets an infostealer could take right now, an overall score (0–100) with a grade, 8 domain cards, the top 10 fixes, a view mapped to the attack chain, a filterable findings table, a self-check questionnaire, and a coverage section showing what was and wasn't scanned. | [03](03-Dashboard-Design.md) |
 | 4 | **What gets scanned?** | **85 scanned checks (75 scored) in 8 domains, plus 19 self-attestation items:** OS baseline, secrets exposure, package-manager supply chain, AI agents and IDEs, Git and identity, persistence (startup items), local network exposure, browsers and work access, and self-attestation for things that can't be scanned. | [02](02-Scan-Catalogue.md) |
@@ -43,7 +43,7 @@ Build one downloadable program that a macOS, Windows or Linux/Unix user runs on 
 | Metric | Target |
 |--------|--------|
 | Network calls while running | **0** (checked in CI by running the binary inside a network-isolated sandbox) |
-| Third-party modules | **≤ 1** (`golang.org/x/sys`) |
+| Third-party modules in the binary | **0** (`golang.org/x/sys` in one test only) |
 | Checks in v1.0 | **85 scanned (75 scored) + 19 self-attestation** |
 | Scan time, p90, home folder with 500k files | **≤ 5 min** full scan in the default low-impact mode (≤ 3 min with `--fast`), **≤ 90 s** quick scan |
 | System load while scanning | Lowest CPU and I/O priority, ≤ 2 threads, ≤ 300 MB memory, so the user can keep working |

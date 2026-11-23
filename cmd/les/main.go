@@ -1,13 +1,15 @@
 // Command les is the Local Exposure Scanner: an offline, consent-first,
 // read-only security self-scan for a developer laptop.
 //
-// Increment B2 (v0.2.1): after consent, LES lowers its own priority, detects
-// host facts through allow-listed commands and records coverage. Checks and
-// the HTML report arrive in later increments; see
+// Increment B3 (v0.3.0): after consent, LES lowers its own priority, detects
+// host facts, runs the registered checks, scores them and writes a
+// self-contained HTML report (plus optional JSON). The file walker and most
+// checks arrive in later increments; see
 // Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md.
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,25 +21,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thinkIdentity/les/internal/checks"
+	_ "github.com/thinkIdentity/les/internal/checks/common" // registers the cross-platform checks
 	"github.com/thinkIdentity/les/internal/cli"
 	"github.com/thinkIdentity/les/internal/consent"
 	"github.com/thinkIdentity/les/internal/coverage"
+	"github.com/thinkIdentity/les/internal/engine"
 	"github.com/thinkIdentity/les/internal/env"
+	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/platform"
+	"github.com/thinkIdentity/les/internal/report"
 	"github.com/thinkIdentity/les/internal/safeexec"
 	"github.com/thinkIdentity/les/internal/scope"
+	"github.com/thinkIdentity/les/internal/score"
 )
 
 // version is set at build time with -ldflags "-X main.version=<v>".
 // Commit and build time come from the Go build info (vcs.revision, vcs.time),
 // so builds stay reproducible (no wall-clock date is injected).
-var version = "0.2.1-dev"
+var version = "0.3.0-dev"
 
 // Exit codes (README-Architecture §14). 0 also covers scans with Unknowns.
 const (
 	exitOK       = 0
 	exitUsage    = 2
 	exitDeclined = 3
+	exitWrite    = 4
 	exitInternal = 5
 )
 
@@ -136,7 +145,10 @@ func run(args []string, d deps) int {
 		return exitUsage
 	}
 
-	decision, err := consent.Ask(d.stdin, d.stderr, consent.Request{
+	// One buffered reader for every prompt, so input typed ahead for a later
+	// question is not lost (consent reuses it; see bufio.NewReaderSize).
+	stdin := bufio.NewReaderSize(d.stdin, 1024)
+	decision, err := consent.Ask(stdin, d.stderr, consent.Request{
 		OS:         d.goos,
 		Version:    version,
 		Candidates: plan.Domains,
@@ -159,6 +171,7 @@ func run(args []string, d deps) int {
 		fmt.Fprintf(d.stderr, "les: %v\n", err)
 		return exitInternal
 	}
+	started := e.Clock.Now()
 	printPlan(d.stderr, plan, decision.Method)
 	if plan.Debug {
 		b, _ := json.MarshalIndent(plan, "", "  ")
@@ -167,51 +180,137 @@ func run(args []string, d deps) int {
 	host := hostView(e.Facts, plan.RedactPaths)
 	printHost(d.stderr, host, plan)
 
-	switch plan.JSON {
-	case "":
-	case "-":
-		doc := jsonReport{
-			Schema:   "les.report/v1",
-			Tool:     toolInfo{Version: version},
-			Host:     host,
-			Scan:     scanInfo{Started: e.Clock.Now().UTC().Format(time.RFC3339), Mode: modeName(plan), Elevated: plan.Elevated, Consent: string(decision.Method), Categories: categoryKeys(plan)},
-			Coverage: e.Cov.Manifest(),
-		}
-		enc := json.NewEncoder(d.stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(doc); err != nil {
-			fmt.Fprintf(d.stderr, "les: writing JSON: %v\n", err)
-			return exitInternal
-		}
-	default:
-		fmt.Fprint(d.stderr, "les: writing report files arrives with the report in v0.3.0; use --json=- to print JSON now.\n")
+	// Run the checks and score them.
+	workers := lowImpactThreads
+	if plan.Fast {
+		workers = min(runtime.NumCPU(), 8)
+	}
+	outcomes := engine.Run(context.Background(), checks.All(), e, engine.Options{
+		OS: d.goos, Domains: plan.Domains, Elevated: plan.Elevated, IsAdmin: e.Facts.IsAdmin, Workers: workers,
+	})
+	items := make([]score.Item, len(outcomes))
+	for i, o := range outcomes {
+		items[i] = score.Item{Meta: o.Meta, Result: o.Result}
+	}
+	summary := score.Compute(items, plan.Domains)
+	doc := report.Build(report.Input{
+		Version: version,
+		Host:    host,
+		Scan: report.Scan{
+			Started: started.UTC(), DurationS: e.Clock.Now().Sub(started).Seconds(), Mode: modeName(plan),
+			Elevated: plan.Elevated, Consent: string(decision.Method), Categories: categoryKeys(plan),
+		},
+		Items:    items,
+		Summary:  summary,
+		Coverage: e.Cov.Manifest(),
+		GOOS:     d.goos,
+	})
+
+	// Write the report (atomic, owner-only, never overwriting) and any JSON.
+	stem := report.Basename(started)
+	page, err := report.Render(doc, stem)
+	if err != nil {
+		fmt.Fprintf(d.stderr, "les: %v\n", err)
+		return exitInternal
+	}
+	restrict := func(path string, dir bool) error {
+		return platform.RestrictToOwner(context.Background(), e.Run, path, dir)
+	}
+	reportPath, err := report.WriteNew(plan.OutDir, stem, ".html", page, restrict)
+	if err != nil {
+		fmt.Fprintf(d.stderr, "les: could not write the report: %v\nCheck that %s is writable, or choose another folder with --out.\n", err, plan.OutDir)
+		return exitWrite
+	}
+	jsonPath, code := writeJSON(d, plan, doc, reportPath, restrict)
+	if code != exitOK {
+		return code
 	}
 
-	m := e.Cov.Manifest()
-	fmt.Fprintf(d.stderr, "\nLES %s: host facts collected (%d local commands run, no network). Checks and the HTML report arrive in v0.3.0.\n", version, len(m.Commands))
+	printSummary(d.stderr, doc, reportPath, jsonPath)
+	if !plan.NoOpen && !opts.Yes {
+		offerOpen(stdin, d, e, reportPath)
+	}
 	return exitOK
 }
 
-// jsonReport is the v0.2.1 subset of the report schema (03 §5); B3 moves it
-// into package report.
-type jsonReport struct {
-	Schema   string            `json:"schema"`
-	Tool     toolInfo          `json:"tool"`
-	Host     platform.Facts    `json:"host"`
-	Scan     scanInfo          `json:"scan"`
-	Coverage coverage.Manifest `json:"coverage"`
+// writeJSON writes the JSON export where --json asked for it.
+func writeJSON(d deps, plan scope.Plan, doc report.Document, reportPath string, restrict report.Restrict) (string, int) {
+	if plan.JSON == "" {
+		return "", exitOK
+	}
+	b, err := report.MarshalJSON(doc)
+	if err != nil {
+		fmt.Fprintf(d.stderr, "les: %v\n", err)
+		return "", exitInternal
+	}
+	switch plan.JSON {
+	case "-":
+		if _, err := d.stdout.Write(b); err != nil {
+			fmt.Fprintf(d.stderr, "les: writing JSON: %v\n", err)
+			return "", exitInternal
+		}
+		return "", exitOK
+	case cli.JSONBesideReport:
+		path := strings.TrimSuffix(reportPath, ".html") + ".json"
+		if err := report.WriteAtomic(path, b, restrict); err != nil {
+			fmt.Fprintf(d.stderr, "les: could not write the JSON report: %v\n", err)
+			return "", exitWrite
+		}
+		return path, exitOK
+	default:
+		if err := report.WriteAtomic(plan.JSON, b, restrict); err != nil {
+			fmt.Fprintf(d.stderr, "les: could not write the JSON report: %v\n", err)
+			return "", exitWrite
+		}
+		return plan.JSON, exitOK
+	}
 }
 
-type toolInfo struct {
-	Version string `json:"version"`
+// printSummary tells the user what happened and where the report is.
+func printSummary(w io.Writer, doc report.Document, reportPath, jsonPath string) {
+	s := doc.Scores
+	result := "not scored"
+	if s.Overall != nil {
+		result = fmt.Sprintf("%d/100, grade %s", *s.Overall, s.Grade)
+	}
+	counts := map[string]int{}
+	for _, f := range doc.Findings {
+		counts[f.Status]++
+	}
+	fmt.Fprintf(w, "\nResult      : %s · %d checks: %d fail, %d pass, %d unknown\n", result, len(doc.Findings), counts["fail"], counts["pass"], counts["unknown"])
+	if s.CapReason != "" {
+		fmt.Fprintf(w, "              %s\n", s.CapReason)
+	}
+	fmt.Fprintf(w, "Report      : %s (only you can open it)\n", reportPath)
+	if jsonPath != "" {
+		fmt.Fprintf(w, "JSON        : %s\n", jsonPath)
+	}
+	fmt.Fprintf(w, "Commands run: %d, network requests: 0. Delete the report once you've acted on it.\n", len(doc.Coverage.Commands))
 }
 
-type scanInfo struct {
-	Started    string   `json:"started"`
-	Mode       string   `json:"mode"`
-	Elevated   bool     `json:"elevated"`
-	Consent    string   `json:"consent"`
-	Categories []string `json:"categories"`
+// openCommands opens a local file in the default browser. It makes no
+// network request itself (09 B3).
+var openCommands = map[string]model.CommandID{
+	"darwin":  safeexec.DarwinOpenReport,
+	"linux":   safeexec.LinuxXdgOpenReport,
+	"windows": safeexec.WindowsExplorerReport,
+}
+
+// offerOpen asks before opening the report (default No).
+func offerOpen(in *bufio.Reader, d deps, e *env.Env, path string) {
+	id, ok := openCommands[d.goos]
+	if !ok {
+		return
+	}
+	fmt.Fprint(d.stderr, "\nOpen the report in your browser now? [y/N] ")
+	line, _ := in.ReadString('\n')
+	if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+		fmt.Fprintln(d.stderr)
+		return
+	}
+	if _, err := e.Run.Run(context.Background(), id, path); err != nil {
+		fmt.Fprintf(d.stderr, "les: could not open the browser (%v). Open the file yourself: %s\n", err, path)
+	}
 }
 
 // hostView applies --redact-paths: host and user names are replaced and the

@@ -58,7 +58,23 @@ const (
 	WindowsSchtasksXML     model.CommandID = "windows.schtasks.xml"
 	WindowsNetshWlan       model.CommandID = "windows.netsh.wlan"
 	WindowsExplorerReport  model.CommandID = "windows.explorer.report"
+	WindowsIcaclsOwnerFile model.CommandID = "windows.icacls.ownerfile"
+	WindowsIcaclsOwnerDir  model.CommandID = "windows.icacls.ownerdir"
+	WindowsIcaclsRemoveAll model.CommandID = "windows.icacls.removebroad"
 )
+
+// BroadSIDs are the well-known accounts that new folders on Windows often
+// carry as explicit entries, which icacls /grant:r does not replace. LES
+// removes them from its own report files and folder (CI found SYSTEM and
+// Administrators on a fresh folder, 2026-11-23). Order matches the icacls call.
+var BroadSIDs = []string{
+	"*S-1-5-18",     // NT AUTHORITY\SYSTEM
+	"*S-1-5-32-544", // BUILTIN\Administrators
+	"*S-1-5-32-545", // BUILTIN\Users
+	"*S-1-5-11",     // NT AUTHORITY\Authenticated Users
+	"*S-1-1-0",      // Everyone
+	"*S-1-3-0",      // CREATOR OWNER
+}
 
 func oneOf(v ...string) Arg { return Arg{Kind: ArgOneOf, Values: v} }
 
@@ -161,6 +177,16 @@ func linuxTable() []Spec {
 	}
 }
 
+// removeBroad is icacls <path> /remove:g <each of BroadSIDs>, run after the
+// owner grant so the user never loses access.
+func removeBroad(sys32 string) Spec {
+	vars := []Arg{pathArg, oneOf("/remove:g")}
+	for _, sid := range BroadSIDs {
+		vars = append(vars, oneOf(sid))
+	}
+	return Spec{ID: WindowsIcaclsRemoveAll, OS: "windows", Paths: []string{sys32 + "icacls.exe"}, Vars: vars}
+}
+
 func windowsTable(root string) []Spec {
 	sys32 := root + `\System32\`
 	psPath := sys32 + `WindowsPowerShell\v1.0\powershell.exe`
@@ -177,6 +203,15 @@ func windowsTable(root string) []Spec {
 	bde.Admin, bde.Optional = true, true
 	explorer := s(WindowsExplorerReport, root+`\explorer.exe`)
 	explorer.Vars = []Arg{pathArg}
+	// Owner-only access for LES's own report files (README-Architecture §11):
+	// icacls <path> /inheritance:r /grant:r *<own SID>:F. Only the exit code is
+	// used, so the display language does not matter. (x/sys was rejected: it
+	// links the net package, 09 A12.)
+	icacls := func(id model.CommandID, grant string) Spec {
+		sp := s(id, sys32+"icacls.exe")
+		sp.Vars = []Arg{pathArg, oneOf("/inheritance:r"), oneOf("/grant:r"), {Kind: ArgOwnSID, Format: "*%s:" + grant}}
+		return sp
+	}
 
 	return []Spec{
 		ps(WindowsDefenderStatus, "Get-MpComputerStatus"),
@@ -191,5 +226,8 @@ func windowsTable(root string) []Spec {
 		s(WindowsSchtasksXML, sys32+"schtasks.exe", "/query", "/xml"),
 		s(WindowsNetshWlan, sys32+"netsh.exe", "wlan", "show", "profiles"),
 		explorer,
+		icacls(WindowsIcaclsOwnerFile, "F"),
+		icacls(WindowsIcaclsOwnerDir, "(OI)(CI)F"),
+		removeBroad(sys32),
 	}
 }

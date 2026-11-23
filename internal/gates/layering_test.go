@@ -33,6 +33,7 @@ var layers = map[string]int{
 	"internal/env":      1, // C21: Env struct of layer-1 interfaces
 
 	// Layer 2: domain logic
+	"internal/checks":         2, // Check interface + registry (checks never import the engine)
 	"internal/secrets":        2,
 	"internal/checks/common":  2,
 	"internal/checks/darwin":  2,

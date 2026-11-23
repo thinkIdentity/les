@@ -18,7 +18,8 @@ When unsure, stop and ask.
   done by the maintainer.
 - **Never add a dependency** or run `go get`, `go install <remote>`, `brew`, `npm`,
   `pip`, `curl | bash` or `npx`. List the command and wait for approval.
-  Allowed modules: stdlib + `golang.org/x/sys` (pinned, published ≥ 7 days ago).
+  The binary uses the stdlib only. `golang.org/x/sys` v0.50.0 is allowed in
+  tests only: it links the `net` package, which the no-network gate forbids.
 - **Never add network code**: no `net`, `net/http`, `crypto/tls`, telemetry,
   update checks or webhooks. `net/url` and `net/netip` (parsing only) are allowed.
 - **Never commit, push, tag or change GitHub settings.** The maintainer commits
@@ -34,7 +35,8 @@ When unsure, stop and ask.
   `safeexec`, `fswalk`, `parsers`, `coverage`, `env` · 2 `secrets`, `checks/*`,
   `score`, `report` · 3 `cli`, `consent`, `scope`, `engine` · 4 `cmd/les`.
   A new package must be added to the map in `internal/gates/layering_test.go`.
-- `os/exec` only in `safeexec`; `syscall` and `golang.org/x/sys` only in
+- Check packages register through `internal/checks` (layer 2), never the engine.
+- `os/exec` only in `safeexec`; `syscall` (and `x/sys`, tests only) only in
   `platform`, `fswalk`, `safeexec`.
 - Checks (`internal/checks/**`) reach the OS **only through `env.Env`**: no `os`,
   `os/exec`, `syscall`, `unsafe`; no goroutines.

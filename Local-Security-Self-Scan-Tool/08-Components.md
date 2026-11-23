@@ -7,7 +7,7 @@ flowchart TB
     subgraph SHIP["Shipped inside the binary"]
         IH["In-house components<br/>C01–C18"]
         STD["Go standard library<br/>~25 packages"]
-        XS["golang.org/x/sys<br/>(only third-party module)"]
+        XS["no third-party module<br/>(x/sys is test-only)"]
         DATA["Embedded data<br/>secret rules · EOL table · templates · CSS/JS"]
     end
     subgraph RT["Used at runtime, not shipped"]
@@ -24,7 +24,7 @@ flowchart TB
     DEV -. produces .-> SHIP
 ```
 
-**How the diagram works:** only the top box reaches users, and it contains in-house code, the standard library, one Go-team module and embedded data. The middle box lists programs that **already exist** on the user's OS and are called read-only. The bottom box exists only on developer and CI machines. The supply-chain risk users are exposed to is therefore the Go toolchain plus `golang.org/x/sys`, and nothing else.
+**How the diagram works:** only the top box reaches users, and it contains in-house code, the standard library, one Go-team module and embedded data. The middle box lists programs that **already exist** on the user's OS and are called read-only. The bottom box exists only on developer and CI machines. The supply-chain risk users are exposed to is therefore the Go toolchain alone (`golang.org/x/sys` is used by one Windows test and is never linked into the binary), and nothing else.
 
 ---
 
@@ -94,7 +94,7 @@ flowchart TB
 
 | Module | Version policy | Why it's needed | Licence | Alternative if rejected |
 |--------|---------------|-----------------|---------|------------------------|
-| `golang.org/x/sys` | Exact version in `go.mod`, hash in `go.sum`, published ≥ 7 days before adoption | Windows registry reads (`windows/registry`), owner-only ACL on the report file, `GetDriveType`. Maintained by the Go team | BSD-3-Clause | Call `C:\Windows\System32\reg.exe query …` through `safeexec` and use `icacls` for the ACL. This works, but it is slower and parsing text output is more fragile |
+| `golang.org/x/sys` v0.50.0 | Exact version in `go.mod`, hash in `go.sum`, published ≥ 7 days before adoption (2026-11-06; approved 2026-11-23) | **Test-only** (decided 2026-11-23). Used by the Windows test that reads a report's access list back. **Never linked into the binary**: `x/sys/windows` imports the `net` package (for `SocketAddress.IP`), which the no-network gate caught in B3. The Windows report ACL uses `icacls.exe` instead (§D) | BSD-3-Clause | — |
 
 **Checked and rejected:** Cobra/urfave (CLI) → `flag` is enough. YAML libraries → a small subset parser for `gh hosts.yml` key lookup. plist libraries → `/usr/bin/plutil`. Chart libraries → inline SVG. gitleaks as a library → too many transitive dependencies; its **rules** are reused as data (MIT). osquery → requires a daemon or a large bundle.
 
@@ -136,8 +136,9 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | `C:\Windows\System32\schtasks.exe` | `/query /xml` (element names don't depend on the display language, 09 F2) | PER-04 | No (partial) |
 | PowerShell (fixed script) | `Get-LocalUser` filtered to SID `*-501`, as JSON (the guest account is renamed on non-English Windows, 09 B7) | OS-12 | No |
 | `C:\Windows\explorer.exe` | `<report path just written>` | Open the report (09 B3) | No |
+| `C:\Windows\System32\icacls.exe` | 1) `<report file or folder> /inheritance:r /grant:r *<own SID>:F` (folder: `(OI)(CI)F`); the SID must be the current user's. 2) `<same path> /remove:g` + SYSTEM, Administrators, Users, Authenticated Users, Everyone, CREATOR OWNER (fixed list; a new folder can carry these as explicit entries that step 1 leaves, found on CI 2026-11-23) | Owner-only access for LES's own report files; exit codes only | No |
 | `C:\Windows\System32\netsh.exe` | `wlan show profiles` | NET-07 | No |
-| Registry (via `x/sys`) | fixed keys: SecureBoot, HVCI, SmartScreen, Run/RunOnce, RDP, WU policy, proxy | OS-05/06/07/14/16, PER-03/05, NET-04 | No |
+| Registry (method decided in B8: `reg.exe` or stdlib `advapi32`, **not** `x/sys`, see 09 A19) | fixed keys: SecureBoot, HVCI, SmartScreen, Run/RunOnce, RDP, WU policy, proxy | OS-05/06/07/14/16, PER-03/05, NET-04 | No |
 
 ### Linux
 | Path | Arguments | Check(s) | Admin? |
