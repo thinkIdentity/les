@@ -7,6 +7,32 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - B2: platform facts, safe exec and coverage
+
+### Added
+- `internal/safeexec` (C07): the only way LES runs programs. Commands are addressed by ID
+  with absolute candidate paths and fixed argument templates; variable arguments are limited
+  to a fixed set of values, an absolute clean path, or LES's own PID. Shells, interpreters and
+  network tools are rejected; PowerShell runs only fixed, non-interactive scripts that output
+  JSON. Children get a minimal environment, a 10 s timeout and a 1 MB output cap. The
+  allow-list for macOS, Linux and Windows is in `table.go`.
+- `internal/platform` (C06): OS name, version and build, architecture, host, user, home and
+  admin/elevation, using only the standard library (`sw_vers`, `/etc/os-release`,
+  `RtlGetVersion`). `LowerPriority` puts LES in the background (nice 19 plus `taskpolicy -b`
+  on macOS, idle I/O class on Linux, background mode on Windows).
+- `internal/coverage` (C11): records files seen, read, skipped and denied, and every command
+  with exit code and duration.
+- After consent, `les` lowers its priority (unless `--fast`), detects host facts and prints
+  them; `--json=-` prints the JSON document (`les.report/v1`) with host facts and coverage.
+- Warnings when `--elevated` is given without admin rights, and when running as admin without it.
+
+### Fixed
+- `--help` text for `--only`, `--exclude` and `--json`.
+
+### Security
+- The output cap could be bypassed because the capped writer embedded `bytes.Buffer`
+  (giving it `ReadFrom`, which `io.Copy` prefers). Found by `TestRunnerOutputCap` before release.
+
 ## [0.1.0] - B1: model, CLI, consent and scope
 
 ### Added

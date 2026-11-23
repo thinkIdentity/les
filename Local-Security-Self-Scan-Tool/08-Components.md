@@ -102,7 +102,7 @@ flowchart TB
 
 ## D. OS utilities invoked at runtime (allow-list)
 
-All are called by **absolute path** with fixed arguments, a 10 s timeout and read-only effect. None makes network requests.
+All are called by **absolute path** with fixed arguments, a 10 s timeout and read-only effect. None makes network requests. **The code is the source of truth:** `internal/safeexec/table.go` holds this list as data, `Validate` rejects shells, interpreters and network tools, and `TestAllowListPathsExist` checks every required entry on each CI runner. Windows paths are resolved from `%SystemRoot%` (default `C:\Windows`).
 
 ### macOS
 | Path | Arguments | Check(s) | Admin? |
@@ -123,6 +123,7 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | `/usr/sbin/scutil` | `--proxy`, `--nc list` | NET-04, NET-06 | No |
 | `/usr/bin/security` | `dump-trust-settings` (user domain) | NET-05 | No |
 | `/usr/bin/systemextensionsctl` | `list` | PER-09 | No |
+| `/usr/bin/xprotect` (optional) | `version` | OS-04 (macOS 15+; 09 B4) | To confirm in S3 |
 | `/usr/sbin/taskpolicy` | `-b -p <LES's own pid>` (fixed; the pid must equal `os.Getpid()`) | Low-impact mode (README-Architecture §15): background CPU and I/O priority for LES itself | No |
 | `/usr/bin/open` | `<report path just written>` | Open the report (09 B3) | No |
 
@@ -131,9 +132,10 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 |------|-----------|----------|:---:|
 | `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` | `-NoProfile -NonInteractive -Command <fixed>`: `Get-MpComputerStatus`, `Get-MpPreference`, `Get-NetFirewallProfile`, `Get-NetTCPConnection -State Listen`, `Get-HotFix`, `Get-VpnConnection`, Shell `BitLockerProtection` property | OS-01/02/04/08/15, NET-01/06 | No |
 | `C:\Windows\System32\manage-bde.exe` | `-status C:` | OS-01 fallback | **Yes** |
-| `C:\Windows\System32\whoami.exe` | `/groups` | OS-10 | No |
-| `C:\Windows\System32\schtasks.exe` | `/query /fo csv /v` | PER-04 | No (partial) |
-| `C:\Windows\System32\net.exe` | `user guest` | OS-12 | No |
+| `C:\Windows\System32\whoami.exe` | `/groups /fo csv /nh` (matched by SID S-1-5-32-544, not by name) | OS-10 | No |
+| `C:\Windows\System32\schtasks.exe` | `/query /xml` (element names don't depend on the display language, 09 F2) | PER-04 | No (partial) |
+| PowerShell (fixed script) | `Get-LocalUser` filtered to SID `*-501`, as JSON (the guest account is renamed on non-English Windows, 09 B7) | OS-12 | No |
+| `C:\Windows\explorer.exe` | `<report path just written>` | Open the report (09 B3) | No |
 | `C:\Windows\System32\netsh.exe` | `wlan show profiles` | NET-07 | No |
 | Registry (via `x/sys`) | fixed keys: SecureBoot, HVCI, SmartScreen, Run/RunOnce, RDP, WU policy, proxy | OS-05/06/07/14/16, PER-03/05, NET-04 | No |
 
@@ -141,13 +143,14 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | Path | Arguments | Check(s) | Admin? |
 |------|-----------|----------|:---:|
 | `/usr/bin/lsblk` (or `/bin/lsblk`) | `-o NAME,TYPE,FSTYPE,MOUNTPOINT -J` | OS-01 | No |
-| `/usr/bin/systemctl` | `is-active <fixed unit>`, `--user list-unit-files` | OS-02/13/14/18, PER-06 | No |
+| `/usr/bin/systemctl` (or `/bin/systemctl`) | `is-active <fixed unit>`, `--user list-unit-files --no-pager` | OS-02/13/14/18, PER-06 | No |
 | `/usr/bin/mokutil` | `--sb-state` | OS-06 | No |
 | `/usr/bin/id` | `-Gn` | OS-10 | No |
 | `/usr/bin/gsettings` | `get <fixed schema> <fixed key>` | OS-11 | No |
 | `/usr/bin/crontab` | `-l` | PER-06 | No |
 | `/usr/bin/getenforce` | (none) | OS-16 | No |
 | `/usr/sbin/aa-status` | `--enabled` | OS-16 | **Yes** (fallback: `/sys/module/apparmor`) |
+| `/usr/bin/xdg-open` (optional) | `<report path just written>` | Open the report (09 B3) | No |
 | Files only | `/etc/os-release`, `/proc/net/tcp{,6}`, `/proc/self/mountinfo`, `/var/log/apt/history.log`, `/etc/ufw/ufw.conf`, `/etc/cron.*` | various | No |
 
 ---
