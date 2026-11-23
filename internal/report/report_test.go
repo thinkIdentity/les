@@ -119,7 +119,7 @@ func TestReportEscapesHostileNames(t *testing.T) {
 		`<script>alert(1)</script>`,
 		`"onerror="alert(1)`,
 		`'><img src=x onerror=alert(1)>`,
-		"‮txt.exe",                           // bidi override
+		"\u202Etxt.exe",                      // bidi override
 		`</script><script>alert(1)</script>`, // tries to break out of the JSON block
 	} {
 		out := render(t, sampleDoc(hostile))
@@ -131,7 +131,7 @@ func TestReportEscapesHostileNames(t *testing.T) {
 				t.Errorf("%q: unescaped %q in output", hostile, bad)
 			}
 		}
-		if strings.Contains(out, "‮") {
+		if strings.Contains(out, "\u202E") {
 			t.Errorf("%q: raw bidi override in output", hostile)
 		}
 	}

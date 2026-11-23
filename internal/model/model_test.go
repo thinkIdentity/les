@@ -202,7 +202,7 @@ func TestSanitizeLabel(t *testing.T) {
 	tests := map[string]string{
 		"dev":                          "dev",
 		"  work   profile \n":          "work profile",
-		"evil‮exe.txt":                 "evilexe.txt", // bidi override removed
+		"evil\u202Eexe.txt":            "evilexe.txt", // bidi override removed
 		"tab\there\x00\x1b[31m":        "tab here[31m",
 		strings.Repeat("a", 100):       strings.Repeat("a", MaxLabelRunes),
 		"\xff\xfe":                     "",
