@@ -1,7 +1,7 @@
 // Command les is the Local Exposure Scanner: an offline, consent-first,
 // read-only security self-scan for a developer laptop.
 //
-// Increment B2 (v0.2.0): after consent, LES lowers its own priority, detects
+// Increment B2 (v0.2.1): after consent, LES lowers its own priority, detects
 // host facts through allow-listed commands and records coverage. Checks and
 // the HTML report arrive in later increments; see
 // Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md.
@@ -31,7 +31,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=<v>".
 // Commit and build time come from the Go build info (vcs.revision, vcs.time),
 // so builds stay reproducible (no wall-clock date is injected).
-var version = "0.2.0-dev"
+var version = "0.2.1-dev"
 
 // Exit codes (README-Architecture §14). 0 also covers scans with Unknowns.
 const (
@@ -192,7 +192,7 @@ func run(args []string, d deps) int {
 	return exitOK
 }
 
-// jsonReport is the v0.2.0 subset of the report schema (03 §5); B3 moves it
+// jsonReport is the v0.2.1 subset of the report schema (03 §5); B3 moves it
 // into package report.
 type jsonReport struct {
 	Schema   string            `json:"schema"`

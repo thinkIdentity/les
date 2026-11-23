@@ -5,7 +5,7 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.2.0 (increment B2 of 11).** `les` shows the consent screen,
+> **Status: v0.2.1 (increment B2 of 11).** `les` shows the consent screen,
 > lets you choose what to scan, and after you agree detects basic facts about
 > the computer (OS, version, admin rights) through a fixed list of built-in
 > system tools. **No checks run and no files in your home folder are read
@@ -18,7 +18,7 @@ sends nothing over the network.
 |---------|-----------|-----------------|:------:|
 | v0.0.1 | B0 Skeleton | `les --version`; CI security gates on macOS, Linux, Windows | ✅ |
 | v0.1.0 | B1 Consent & scope | Consent screen, category choice, flags, scan plan | ✅ |
-| **v0.2.0** | **B2 Platform & safe exec** | **Host facts after consent; allow-listed system tools only; low-impact mode; JSON output** | ✅ |
+| **v0.2.1** | **B2 Platform & safe exec** | **Host facts after consent; allow-listed system tools only; low-impact mode; JSON output** | ✅ |
 | v0.3.0 | B3 Report & scoring | First HTML report | Next |
 | v0.4.0–v0.8.0 | B4–B8 | File walker, secrets engine, developer checks, OS checks | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
@@ -58,7 +58,7 @@ amd64/arm64) into `dist/` with a `SHA256SUMS` file for sharing.
 Pressing Enter, typing anything else, or closing the input **declines**: LES
 exits with code `3` and prints **"Nothing was read."**
 
-After you accept, v0.2.0 switches itself to low priority, detects the host
+After you accept, v0.2.1 switches itself to low priority, detects the host
 facts and stops:
 
 ```
@@ -74,7 +74,7 @@ This computer
   host / user: your-mac / you
   admin      : false
 
-LES 0.2.0: host facts collected (2 local commands run, no network). Checks and the HTML report arrive in v0.3.0.
+LES 0.2.1: host facts collected (2 local commands run, no network). Checks and the HTML report arrive in v0.3.0.
 ```
 
 **JSON instead:** `./bin/les --yes --only none --json=-` prints the same facts
