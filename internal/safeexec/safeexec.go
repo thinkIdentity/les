@@ -68,12 +68,14 @@ const (
 	ArgOneOf  ArgKind = iota + 1 // one of Arg.Values, exactly
 	ArgPath                      // absolute, clean path; must not start with "-"
 	ArgOwnPID                    // the decimal PID of this process
+	ArgOwnSID                    // Arg.Format with the current user's SID (Windows), e.g. "*%s:F"
 )
 
 // Arg describes one variable argument.
 type Arg struct {
 	Kind   ArgKind
 	Values []string // for ArgOneOf
+	Format string   // for ArgOwnSID: one %s, replaced by the current user's SID
 }
 
 // Spec is one allow-listed command.
@@ -198,6 +200,10 @@ func Validate(specs []Spec) error {
 			case ArgOneOf:
 				if len(a.Values) == 0 {
 					return fmt.Errorf("safeexec: %s has an empty value set", s.ID)
+				}
+			case ArgOwnSID:
+				if strings.Count(a.Format, "%s") != 1 || strings.Count(a.Format, "%") != 1 {
+					return fmt.Errorf("safeexec: %s has an invalid SID format %q", s.ID, a.Format)
 				}
 			case ArgPath, ArgOwnPID:
 			default:
@@ -335,6 +341,11 @@ func checkArgs(s Spec, args []string) error {
 		case ArgOwnPID:
 			if v != strconv.Itoa(os.Getpid()) {
 				return fmt.Errorf("%w: %q is not this process's ID", ErrBadArgs, v)
+			}
+		case ArgOwnSID:
+			sid, err := CurrentUserSID()
+			if err != nil || v != fmt.Sprintf(a.Format, sid) {
+				return fmt.Errorf("%w: %q is not the current user's identifier", ErrBadArgs, v)
 			}
 		}
 	}

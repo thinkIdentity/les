@@ -5,11 +5,12 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.2.1 (increment B2 of 11).** `les` shows the consent screen,
-> lets you choose what to scan, and after you agree detects basic facts about
-> the computer (OS, version, admin rights) through a fixed list of built-in
-> system tools. **No checks run and no files in your home folder are read
-> yet**: the first HTML report arrives in v0.3.0. Build plan:
+> **Status: v0.3.0 (increment B3 of 11).** `les` asks for consent, detects
+> basic facts about the computer, runs its checks and writes a self-contained
+> **HTML report** (plus optional JSON) that only you can open. Only one check
+> exists so far (OS-00: is the system recognised); the file walker and the
+> real checks arrive from v0.4.0. **No files in your home folder are read
+> yet.** Build plan:
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
 ## What works today
@@ -18,9 +19,10 @@ sends nothing over the network.
 |---------|-----------|-----------------|:------:|
 | v0.0.1 | B0 Skeleton | `les --version`; CI security gates on macOS, Linux, Windows | ✅ |
 | v0.1.0 | B1 Consent & scope | Consent screen, category choice, flags, scan plan | ✅ |
-| **v0.2.1** | **B2 Platform & safe exec** | **Host facts after consent; allow-listed system tools only; low-impact mode; JSON output** | ✅ |
-| v0.3.0 | B3 Report & scoring | First HTML report | Next |
-| v0.4.0–v0.8.0 | B4–B8 | File walker, secrets engine, developer checks, OS checks | Planned |
+| v0.2.1 | B2 Platform & safe exec | Host facts after consent; allow-listed system tools only; low-impact mode; JSON output | ✅ |
+| **v0.3.0** | **B3 Report & scoring** | **Check engine, scoring, HTML report (owner-only), JSON export, first check** | ✅ |
+| v0.4.0 | B4 File walker & parsers | Coverage numbers for your home folder | Next |
+| v0.5.0–v0.8.0 | B5–B8 | Secrets engine, developer checks, OS checks | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 
 ## Get LES
@@ -58,8 +60,8 @@ amd64/arm64) into `dist/` with a `SHA256SUMS` file for sharing.
 Pressing Enter, typing anything else, or closing the input **declines**: LES
 exits with code `3` and prints **"Nothing was read."**
 
-After you accept, v0.2.1 switches itself to low priority, detects the host
-facts and stops:
+After you accept, LES switches itself to low priority, detects the host
+facts, runs the checks and writes the report:
 
 ```
 Scan plan (consent: interactive)
@@ -74,12 +76,30 @@ This computer
   host / user: your-mac / you
   admin      : false
 
-LES 0.2.1: host facts collected (2 local commands run, no network). Checks and the HTML report arrive in v0.3.0.
+Result      : 100/100, grade A · 1 checks: 0 fail, 1 pass, 0 unknown
+Report      : /Users/you/les-reports/les-report-2026-11-23-1115.html (only you can open it)
+Commands run: 2, network requests: 0. Delete the report once you've acted on it.
+
+Open the report in your browser now? [y/N]
 ```
 
-**JSON instead:** `./bin/les --yes --only none --json=-` prints the same facts
-and the coverage record (every command LES ran, with exit code and duration)
-as JSON on stdout. Add `--redact-paths` to replace your host and user names.
+### The report
+
+One HTML file, laid out like the [mock UI](Local-Security-Self-Scan-Tool/mock-ui/index.html):
+exposure mirror, overall score and grade, the attack-chain strip, a card per
+category, the Top 10 fixes, every finding (filter by severity, category and
+result), a 19-question self-check that is never saved, and a coverage panel
+listing every command LES ran. It works offline and without JavaScript; its
+Content-Security-Policy blocks all network access. **Export JSON** and
+**Print / PDF** are in the header.
+
+The file is created owner-only (Unix `0600`, folder `0700`; Windows: an access
+list for your account only) and never overwrites an earlier report. It shows
+*where* secrets are, never their values, so delete it once you have acted on it.
+
+**JSON:** `--json` writes `les-report-….json` next to the HTML, `--json=FILE`
+writes it elsewhere, and `--json=-` prints it on stdout. Add `--redact-paths`
+to replace your host and user names. Scripted runs: `./bin/les --yes --only os --no-open`.
 
 ### Categories
 
@@ -104,7 +124,7 @@ as JSON on stdout. Add `--redact-paths` to replace your host and user names.
 | `--elevated` | Also run admin-only checks; start LES as admin yourself and confirm again |
 | `--yes` | Consent without prompting (the consent text is still printed) |
 | `--out <folder>` | Report folder (default `~/les-reports`, always excluded from the scan) |
-| `--json=-` | Print the JSON document to stdout (`--json` and `--json=<file>` write files from v0.3.0) |
+| `--json` · `--json=-` · `--json=<file>` | Also write the JSON report next to the HTML, to stdout, or to a file |
 | `--verbose-coverage` | List every file read in the JSON report (needs `--json`) |
 | `--redact-paths` | Replace user and host names in the output and report |
 | `--home <folder>` | Scan this folder instead of your home folder (test fixtures, demos) |
@@ -122,10 +142,10 @@ Invalid combinations are rejected with exit code `2`, for example
 | `0` | Success (also when some checks are Unknown) |
 | `2` | Invalid flags or paths |
 | `3` | Consent declined: nothing was read |
+| `4` | The report could not be written (nothing partial is left) |
 | `5` | Internal error |
 
-`4` (report not written), `6` (time budget reached) and `130` (Ctrl-C) arrive
-with the scan in later versions.
+`6` (time budget reached) and `130` (Ctrl-C) arrive with the file walker.
 
 ## How LES stays safe and light
 
@@ -153,8 +173,11 @@ Every pull request runs these on macOS, Linux and Windows; a failure blocks the 
 | Only allow-listed tools, never a shell | `TestRunnerRejectsUnlisted`, `TestRunnerNoShell` (all three OS lists), `TestAllowListPathsExist` |
 | Your environment's secrets never reach a child process | `TestRunnerMinimalEnv` |
 | A tool can't hang or flood LES | `TestRunnerTimeout`, `TestRunnerOutputCap`, `TestRunnerConcurrencyLimit` |
+| One broken check can't break the scan | `TestEngineRecoversPanic`, `TestEngineCheckTimeout`, `TestEngineInvalidResults` |
+| The report can't run injected code or phone home | `TestReportEscapesHostileNames`, `TestReportNoExternalRefs` (CSP hash recomputed), `TestVisible` |
+| Only you can read the report; it is never half-written | `TestReportFileMode0600`, `TestRestrictToOwner` (reads the Windows ACL back), `TestReportAtomicWrite` |
 | No network code in the binary | `TestNoNetworkPackages`, plus a ban on network imports in all code |
-| Only the Go standard library (+ `golang.org/x/sys` later) | `TestDepsAllowList` |
+| Only the Go standard library in the binary | `TestDepsAllowList` (`golang.org/x/sys` is allowed in one Windows test only) |
 | Secret values have nowhere to go | `TestNoValueInEvidence`: the evidence record has a fixed list of fields |
 | Clean architecture | `TestLayering`: imports point downwards; only designated packages may touch the OS |
 
@@ -181,6 +204,10 @@ internal/env/         the only route from checks to the OS
 internal/platform/    host facts and low-impact priority (per-OS files)
 internal/safeexec/    allow-listed command runner and the allow-list itself
 internal/coverage/    record of what was read, skipped, denied and run
+internal/checks/      Check interface + registry; common/ holds cross-platform checks
+internal/engine/      runs checks: filtering, worker pool, timeouts, panic recovery
+internal/score/       domain and overall scores, grade, Top 10, exposure mirror
+internal/report/      HTML/JSON report, CSP, owner-only atomic writes
 internal/testutil/    test spies and fakes (never shipped)
 internal/gates/       security gate tests (never shipped)
 Local-Security-Self-Scan-Tool/   plan, design and review documents
