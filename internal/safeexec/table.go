@@ -47,13 +47,8 @@ const (
 	LinuxXdgOpenReport   model.CommandID = "linux.xdgopen.report"
 
 	// Windows
-	WindowsDefenderStatus  model.CommandID = "windows.ps.defender.status"
-	WindowsDefenderPrefs   model.CommandID = "windows.ps.defender.prefs"
-	WindowsFirewallProfile model.CommandID = "windows.ps.firewall.profiles"
-	WindowsTCPListen       model.CommandID = "windows.ps.tcp.listen"
-	WindowsHotfix          model.CommandID = "windows.ps.hotfix"
-	WindowsVPN             model.CommandID = "windows.ps.vpn"
-	WindowsGuestAccount    model.CommandID = "windows.ps.guest"
+	WindowsInventory       model.CommandID = "windows.ps.inventory"
+	WindowsPowercfgSleep   model.CommandID = "windows.powercfg.sleep"
 	WindowsManageBde       model.CommandID = "windows.managebde.status"
 	WindowsWhoamiGroups    model.CommandID = "windows.whoami.groups"
 	WindowsSchtasksXML     model.CommandID = "windows.schtasks.xml"
@@ -192,6 +187,25 @@ func removeBroad(sys32 string) Spec {
 	return Spec{ID: WindowsIcaclsRemoveAll, OS: "windows", Paths: []string{sys32 + "icacls.exe"}, Vars: vars}
 }
 
+// InventoryScript is the single PowerShell script LES runs per scan (09 F3:
+// PowerShell costs 0.3–1 s to start, plus AMSI scanning on every call). It
+// is a constant: nothing from the user or the system is ever spliced in
+// (TestPowerShellArgsFixed). Each cmdlet is in its own try, so one failure
+// (Defender when another antivirus is active) does not lose the rest. Dates
+// use the culture-invariant 'o' format and the result is JSON, so parsing
+// does not depend on the display language (09 F2).
+const InventoryScript = `$o = [ordered]@{}; ` +
+	`try { $o.Defender = Get-MpComputerStatus -ErrorAction Stop | Select-Object AMRunningMode,AMServiceEnabled,RealTimeProtectionEnabled,AntivirusEnabled,AntivirusSignatureAge } catch { }; ` +
+	`try { $o.DefenderPrefs = Get-MpPreference -ErrorAction Stop | Select-Object EnableControlledFolderAccess } catch { }; ` +
+	`try { $o.AV = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct -ErrorAction Stop | Select-Object displayName,productState) } catch { }; ` +
+	`try { $o.Firewall = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction) } catch { }; ` +
+	`try { $o.Listen = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object LocalAddress,LocalPort,OwningProcess) } catch { }; ` +
+	`try { $o.Hotfix = @(Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | ForEach-Object { $_.InstalledOn.ToString('o') }) } catch { }; ` +
+	`try { $o.Vpn = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name) } catch { }; ` +
+	`try { $o.Guest = Get-LocalUser -ErrorAction Stop | Where-Object { $_.SID.Value -like '*-501' } | Select-Object Enabled } catch { }; ` +
+	`try { $o.BitLocker = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch { }; ` +
+	`[pscustomobject]$o`
+
 func windowsTable(root string) []Spec {
 	sys32 := root + `\System32\`
 	psPath := sys32 + `WindowsPowerShell\v1.0\powershell.exe`
@@ -204,6 +218,7 @@ func windowsTable(root string) []Spec {
 	s := func(id model.CommandID, path string, fixed ...string) Spec {
 		return Spec{ID: id, OS: "windows", Paths: []string{path}, Fixed: fixed}
 	}
+	powercfg := s(WindowsPowercfgSleep, sys32+"powercfg.exe", "/q", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE")
 	bde := s(WindowsManageBde, sys32+"manage-bde.exe", "-status", root[:2])
 	bde.Admin, bde.Optional = true, true
 	explorer := s(WindowsExplorerReport, root+`\explorer.exe`)
@@ -219,13 +234,8 @@ func windowsTable(root string) []Spec {
 	}
 
 	return []Spec{
-		ps(WindowsDefenderStatus, "Get-MpComputerStatus"),
-		ps(WindowsDefenderPrefs, "Get-MpPreference"),
-		ps(WindowsFirewallProfile, "Get-NetFirewallProfile"),
-		ps(WindowsTCPListen, "Get-NetTCPConnection -State Listen"),
-		ps(WindowsHotfix, "Get-HotFix"),
-		ps(WindowsVPN, "Get-VpnConnection"),
-		ps(WindowsGuestAccount, "Get-LocalUser | Where-Object { $_.SID.Value -like '*-501' } | Select-Object Name,Enabled"),
+		ps(WindowsInventory, InventoryScript),
+		powercfg,
 		bde,
 		s(WindowsWhoamiGroups, sys32+"whoami.exe", "/groups", "/fo", "csv", "/nh"),
 		s(WindowsSchtasksXML, sys32+"schtasks.exe", "/query", "/xml"),

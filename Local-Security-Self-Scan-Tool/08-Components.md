@@ -131,15 +131,15 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 ### Windows
 | Path | Arguments | Check(s) | Admin? |
 |------|-----------|----------|:---:|
-| `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` | `-NoProfile -NonInteractive -Command <fixed>`: `Get-MpComputerStatus`, `Get-MpPreference`, `Get-NetFirewallProfile`, `Get-NetTCPConnection -State Listen`, `Get-HotFix`, `Get-VpnConnection`, Shell `BitLockerProtection` property | OS-01/02/04/08/15, NET-01/06 | No |
+| `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` | `-NoLogo -NoProfile -NonInteractive -Command <one fixed inventory script> \| ConvertTo-Json`, **once per scan** (09 F3): `Get-MpComputerStatus`, `Get-MpPreference`, Security Center antivirus products, `Get-NetFirewallProfile`, `Get-NetTCPConnection -State Listen`, `Get-HotFix` dates (`'o'` format), `Get-VpnConnection`, `Get-LocalUser` SID `*-501`, Shell `BitLockerProtection` property. Each cmdlet in its own `try`. `TestPowerShellArgsFixed` | OS-01/02/03/04/08/12/15, NET-01/02/06 | No |
 | `C:\Windows\System32\manage-bde.exe` | `-status C:` | OS-01 fallback | **Yes** |
 | `C:\Windows\System32\whoami.exe` | `/groups /fo csv /nh` (matched by SID S-1-5-32-544, not by name) | OS-10 | No |
 | `C:\Windows\System32\schtasks.exe` | `/query /xml` (element names don't depend on the display language, 09 F2) | PER-04 | No (partial) |
-| PowerShell (fixed script) | `Get-LocalUser` filtered to SID `*-501`, as JSON (the guest account is renamed on non-English Windows, 09 B7) | OS-12 | No |
+| `C:\Windows\System32\powercfg.exe` | `/q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE` (the two hex values, AC then DC; labels are translated) | OS-11 | No |
 | `C:\Windows\explorer.exe` | `<report path just written>` | Open the report (09 B3) | No |
 | `C:\Windows\System32\icacls.exe` | 1) `<report file or folder> /inheritance:r /grant:r *<own SID>:F` (folder: `(OI)(CI)F`); the SID must be the current user's. 2) `<same path> /remove:g` + SYSTEM, Administrators, Users, Authenticated Users, Everyone, CREATOR OWNER (fixed list; a new folder can carry these as explicit entries that step 1 leaves, found on CI 2026-11-23) | Owner-only access for LES's own report files; exit codes only | No |
 | `C:\Windows\System32\netsh.exe` | `wlan show profiles` | NET-07 | No |
-| Registry (method decided in B8: `reg.exe` or stdlib `advapi32`, **not** `x/sys`, see 09 A19) | fixed keys: SecureBoot, HVCI, SmartScreen, Run/RunOnce, RDP, WU policy, proxy | OS-05/06/07/14/16, PER-03/05, NET-04 | No |
+| Registry: stdlib `syscall` (`RegOpenKeyEx`, `RegQueryValueEx`, `RegEnumKeyEx`) and `advapi32` `RegEnumValueW` via `syscall.NewLazyDLL`, `KEY_READ` only; **not** `x/sys` (09 A19), not `reg.exe` (localised). Only the key prefixes the selected checks declare in `CheckMeta.Registry` are readable; reads are counted in coverage | SecureBoot, HVCI, SmartScreen / Smart App Control, WU policy and services, screen saver, RDP / Remote Assistance, sshd, shares, CurrentVersion; B8b: Run keys, services, proxy, root store | OS-05/06/07/09/11/13/14/16/18, PER-03/05, NET-04/05 | No |
 
 ### Linux
 | Path | Arguments | Check(s) | Admin? |

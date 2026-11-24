@@ -15,6 +15,7 @@ import (
 	_ "github.com/thinkIdentity/les/internal/checks/darwin"
 	_ "github.com/thinkIdentity/les/internal/checks/linux"
 	"github.com/thinkIdentity/les/internal/checks/oskit"
+	_ "github.com/thinkIdentity/les/internal/checks/windows"
 	"github.com/thinkIdentity/les/internal/env"
 	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/safeexec"
