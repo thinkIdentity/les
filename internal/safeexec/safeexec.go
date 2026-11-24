@@ -88,6 +88,9 @@ type Spec struct {
 	Stderr   bool     // the tool writes its result to stderr (codesign -dv)
 	Admin    bool     // gives useful output only with admin rights
 	Optional bool     // may legitimately be absent on a supported system
+	// Timeout overrides the runner's per-command limit for this command only
+	// (the Windows inventory script loads several PowerShell modules).
+	Timeout time.Duration
 }
 
 // Options configure a Runner.
@@ -259,7 +262,11 @@ func (r *Runner) Run(ctx context.Context, id model.CommandID, args ...string) ([
 		return nil, ctx.Err()
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, r.opts.Timeout)
+	timeout := r.opts.Timeout
+	if spec.Timeout > 0 {
+		timeout = spec.Timeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, argv...)
 	cmd.Env = r.env
@@ -287,7 +294,7 @@ func (r *Runner) Run(ctx context.Context, id model.CommandID, args ...string) ([
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		r.opts.Cov.Cmd(string(id), line, exit, elapsed, "timeout")
-		return nil, fmt.Errorf("%s: %w after %s", id, ErrTimeout, r.opts.Timeout)
+		return nil, fmt.Errorf("%s: %w after %s", id, ErrTimeout, timeout)
 	case ctx.Err() != nil:
 		r.opts.Cov.Cmd(string(id), line, exit, elapsed, "cancelled")
 		return nil, fmt.Errorf("%s: %w", id, ctx.Err())

@@ -3,6 +3,7 @@ package windows
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/thinkIdentity/les/internal/checks"
 	"github.com/thinkIdentity/les/internal/env"
@@ -172,3 +173,18 @@ func (failingRegistry) Value(string, string) (platform.RegValue, error) {
 }
 func (failingRegistry) Subkeys(string) ([]string, error) { return nil, testutil.ErrSpy }
 func (failingRegistry) Values(string) ([]string, error)  { return nil, testutil.ErrSpy }
+
+// TestInventoryChecksWaitLongEnough: a check that reads the inventory script
+// must not be abandoned by the engine before the script's own time limit.
+func TestInventoryChecksWaitLongEnough(t *testing.T) {
+	for _, c := range checks.For(goos) {
+		m := c.Meta()
+		uses := slices.Contains(m.Commands, "windows.ps.inventory")
+		if uses && m.Timeout <= 2*time.Minute {
+			t.Errorf("%s reads the inventory but its deadline is %s", m.ID, m.Timeout)
+		}
+		if !uses && len(m.OS) == 1 && m.Timeout != 0 {
+			t.Errorf("%s has an unexpected deadline %s", m.ID, m.Timeout)
+		}
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,8 +40,16 @@ type spec struct {
 	reads, registry []string
 }
 
+// inventoryCheckTimeout lets a check wait for the inventory script
+// (safeexec.InventoryTimeout) instead of being abandoned at the engine's
+// default 15 s.
+const inventoryCheckTimeout = safeexec.InventoryTimeout + time.Minute
+
 func register(m model.CheckMeta, s spec, run func(ctx context.Context, e *env.Env) model.Result) {
 	m.Reads, m.Registry = s.reads, s.registry
+	if slices.Contains(m.Commands, string(safeexec.WindowsInventory)) {
+		m.Timeout = inventoryCheckTimeout
+	}
 	checks.Register(check{m, run})
 }
 

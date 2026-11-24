@@ -57,6 +57,9 @@ func TestSmokeOSChecks(t *testing.T) {
 	}
 	t.Logf("%s %s: %d of %d checks answered without admin rights (%.0f%%)", e.Facts.OSName, e.Facts.OSVersion, known, len(outs), 100*float64(known)/float64(len(outs)))
 	for _, c := range e.Cov.Manifest().Commands {
+		if c.Ms > 2000 {
+			t.Logf("slow command: %s took %d ms (exit %d %s)", c.ID, c.Ms, c.Exit, c.Error)
+		}
 		if c.Error == "not_allowed" {
 			t.Errorf("a check tried a command that is not allow-listed: %s", c.ID)
 		}

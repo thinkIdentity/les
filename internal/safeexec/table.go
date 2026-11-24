@@ -2,6 +2,7 @@ package safeexec
 
 import (
 	"runtime"
+	"time"
 
 	"github.com/thinkIdentity/les/internal/model"
 )
@@ -206,6 +207,9 @@ const InventoryScript = `$o = [ordered]@{}; ` +
 	`try { $o.BitLocker = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch { }; ` +
 	`[pscustomobject]$o`
 
+// InventoryTimeout is the time limit for the inventory script.
+const InventoryTimeout = 2 * time.Minute
+
 func windowsTable(root string) []Spec {
 	sys32 := root + `\System32\`
 	psPath := sys32 + `WindowsPowerShell\v1.0\powershell.exe`
@@ -218,6 +222,11 @@ func windowsTable(root string) []Spec {
 	s := func(id model.CommandID, path string, fixed ...string) Spec {
 		return Spec{ID: id, OS: "windows", Paths: []string{path}, Fixed: fixed}
 	}
+	inventory := ps(WindowsInventory, InventoryScript)
+	// A cold PowerShell start that loads the Defender, firewall and network
+	// modules and queries hotfixes through WMI took over 10 s on a CI VM, and
+	// it runs at background priority in the default low-impact mode.
+	inventory.Timeout = InventoryTimeout
 	powercfg := s(WindowsPowercfgSleep, sys32+"powercfg.exe", "/q", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE")
 	bde := s(WindowsManageBde, sys32+"manage-bde.exe", "-status", root[:2])
 	bde.Admin, bde.Optional = true, true
@@ -234,7 +243,7 @@ func windowsTable(root string) []Spec {
 	}
 
 	return []Spec{
-		ps(WindowsInventory, InventoryScript),
+		inventory,
 		powercfg,
 		bde,
 		s(WindowsWhoamiGroups, sys32+"whoami.exe", "/groups", "/fo", "csv", "/nh"),
