@@ -7,7 +7,36 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B6 (v0.6.0) is delivered in three PRs: B6a supply chain, B6b AI agents and IDE, and B6c Git.
+B6 (v0.6.0) was delivered in three PRs: B6a supply chain, B6b AI agents and IDE, and B6c Git.
+
+### Added (B6c: Git checks)
+- GIT-01…06 (02 §E). Git itself is never run; its config files are read (system, user,
+  `[include]` / `[includeIf]` one level deep).
+  - GIT-01: commit signing.
+  - GIT-02: one SSH key shared by several Git identities. E-mail addresses are counted,
+    never shown.
+  - GIT-03: classic GitHub tokens. A view over the SEC results with Info weight.
+  - GIT-04: `.env`, `.tfstate` and key files in repositories that git would not ignore.
+  - GIT-05: global `core.hooksPath` and template hooks.
+  - GIT-06: `url.<x>.insteadOf` rewrites to another host.
+- A gitignore matcher with git's semantics: global `core.excludesFile`, `.git/info/exclude`,
+  nested `.gitignore` files, anchored and `**/` patterns, directory patterns, `!`
+  re-includes, last match wins. SEC-10's "ignored / NOT ignored" label now uses it too;
+  before, only basename patterns were understood.
+- Fixtures redirect the system git configs as well. There are 149 fixtures across SUP, AIA
+  and GIT, and a mutation of the ignore matcher was caught by them.
+
+### Security (B6c)
+- GIT-05 uses fixed label text and GIT-06 shows host names only, never a URL's user part
+  (09 C9). The canary test runs with `--only sec,aia,git` and plants a token in a rewrite
+  URL: 56 canaries, no leaks, mirror exact.
+
+### Deferred (B6 exit gate: every SUP, AIA and GIT check is implemented; these parts are not)
+- SUP-08: root-owned files inside user site folders (needs file ownership, not available
+  to checks).
+- AIA-03: Cursor auto-run (stored in Cursor's internal database, not a settings file).
+- GIT-04: files already tracked despite an ignore rule (needs the git index).
+- Git config includes nested more than one level deep.
 
 ### Added (B6b: AI-agent and IDE checks)
 - AIA-01…07 (02 §D):
