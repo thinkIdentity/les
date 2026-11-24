@@ -55,6 +55,7 @@ type Env struct {
 	// variables LES inherited, for SEC-01.
 	EnvNames func() []string
 	Root     string             // the scan folder (the home folder, or --home)
+	Registry platform.Registry  // Windows registry, read-only, limited to the keys checks declare
 	Thorough bool               // --thorough: also run low-confidence secret rules
 	Cov      *coverage.Recorder // what was read, skipped, denied, run
 }

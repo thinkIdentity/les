@@ -54,8 +54,9 @@ type Manifest struct {
 	Skipped             map[string]int `json:"skipped"`
 	Denied              []Denial       `json:"denied"`
 	Commands            []Command      `json:"commands"`
-	Indexed             map[string]int `json:"indexed,omitempty"` // files found per category by the walk
-	Reads               []string       `json:"reads,omitempty"`   // only with --verbose-coverage
+	Indexed             map[string]int `json:"indexed,omitempty"`        // files found per category by the walk
+	Reads               []string       `json:"reads,omitempty"`          // only with --verbose-coverage
+	RegistryReads       int            `json:"registry_reads,omitempty"` // Windows registry keys read
 }
 
 // Recorder collects coverage events. It is safe for concurrent use. The zero
@@ -71,6 +72,7 @@ type Recorder struct {
 	commands []Command
 	indexed  map[string]int
 	reads    []string
+	registry int
 }
 
 // New returns a Recorder. With verbose set, every read path is kept for the
@@ -94,6 +96,16 @@ func (r *Recorder) Read(path string, n int64) {
 	r.bytes += n
 	if r.verbose {
 		r.reads = append(r.reads, path)
+	}
+}
+
+// Registry records that a Windows registry key was read.
+func (r *Recorder) Registry(key string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.registry++
+	if r.verbose {
+		r.reads = append(r.reads, "registry:"+key)
 	}
 }
 
@@ -139,6 +151,7 @@ func (r *Recorder) Manifest() Manifest {
 		Commands:            slices.Clone(r.commands),
 		Indexed:             maps.Clone(r.indexed),
 		Reads:               slices.Clone(r.reads),
+		RegistryReads:       r.registry,
 	}
 	if m.Denied == nil {
 		m.Denied = []Denial{}
