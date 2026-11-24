@@ -7,6 +7,7 @@ package checktest
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,17 +28,19 @@ var Now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 // Case is one fixture.
 type Case struct {
-	Check string
-	Name  string
-	Cmds  map[string]testutil.FakeResult // "command.id args" → result; anything else fails with ErrSpy
-	Files map[string]string              // absolute system paths → content
-	Mod   map[string]time.Time           // optional modification times
-	Facts platform.Facts
-	Root  string            // the scan folder (home), for checks that read under it
-	Env   map[string]string // environment variables
-	FSErr bool              // file access answers every call with an error (not "does not exist")
-	Want  model.Status
-	Then  func(t *testing.T, r model.Result)
+	Check  string
+	Name   string
+	Cmds   map[string]testutil.FakeResult // "command.id args" → result; anything else fails with ErrSpy
+	Files  map[string]string              // absolute system paths → content
+	Mod    map[string]time.Time           // optional modification times
+	Facts  platform.Facts
+	Root   string                                  // the scan folder (home), for checks that read under it
+	Env    map[string]string                       // environment variables
+	FSErr  bool                                    // file access answers every call with an error (not "does not exist")
+	Reg    map[string]map[string]platform.RegValue // registry key → value name → value
+	RegErr bool                                    // the registry answers every call with an error
+	Want   model.Status
+	Then   func(t *testing.T, r model.Result)
 }
 
 // Out is a successful command result.
@@ -93,6 +96,9 @@ func Run(t *testing.T, goos string, cases []Case) {
 			if c.FSErr {
 				e.FS = testutil.SpyFS{Calls: &testutil.Calls{}}
 			}
+			// The fake registry is scoped exactly like the real one: a check
+			// that reads a key it does not declare in Meta.Registry fails.
+			e.Registry = platform.NewRegistry(mapRegistry{keys: c.Reg, fail: c.RegErr}, ch.Meta().Registry, nil)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			r := ch.Run(ctx, e)
@@ -141,3 +147,83 @@ func RequireFixtures(t *testing.T, goos string, domains []model.Domain, cases []
 		}
 	}
 }
+
+// mapRegistry is a fake registry: key → value name → value.
+type mapRegistry struct {
+	keys map[string]map[string]platform.RegValue
+	fail bool
+}
+
+var errRegistry = errors.New("checktest: registry unavailable")
+
+func (m mapRegistry) find(key string) (map[string]platform.RegValue, bool) {
+	for k, v := range m.keys {
+		if strings.EqualFold(k, key) {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func (m mapRegistry) Value(key, name string) (platform.RegValue, error) {
+	if m.fail {
+		return platform.RegValue{}, errRegistry
+	}
+	vals, ok := m.find(key)
+	if !ok {
+		return platform.RegValue{}, platform.ErrRegistryNotFound
+	}
+	for n, v := range vals {
+		if strings.EqualFold(n, name) {
+			return v, nil
+		}
+	}
+	return platform.RegValue{}, platform.ErrRegistryNotFound
+}
+
+func (m mapRegistry) Values(key string) ([]string, error) {
+	if m.fail {
+		return nil, errRegistry
+	}
+	vals, ok := m.find(key)
+	if !ok {
+		return nil, platform.ErrRegistryNotFound
+	}
+	var out []string
+	for n := range vals {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (m mapRegistry) Subkeys(key string) ([]string, error) {
+	if m.fail {
+		return nil, errRegistry
+	}
+	seen := map[string]bool{}
+	var out []string
+	for k := range m.keys {
+		if rest, ok := strings.CutPrefix(strings.ToLower(k), strings.ToLower(key)+`\`); ok {
+			child := k[len(k)-len(rest):]
+			if i := strings.Index(child, `\`); i >= 0 {
+				child = child[:i]
+			}
+			if !seen[strings.ToLower(child)] {
+				seen[strings.ToLower(child)] = true
+				out = append(out, child)
+			}
+		}
+	}
+	if len(out) == 0 {
+		if _, ok := m.find(key); !ok {
+			return nil, platform.ErrRegistryNotFound
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// DWORD, Str and Multi build registry values for fixtures.
+func DWORD(n uint64) platform.RegValue { return platform.RegValue{Type: platform.RegDWORD, Num: n} }
+func Str(s string) platform.RegValue   { return platform.RegValue{Type: platform.RegSZ, Str: s} }

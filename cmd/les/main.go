@@ -24,9 +24,10 @@ import (
 	"time"
 
 	"github.com/thinkIdentity/les/internal/checks"
-	_ "github.com/thinkIdentity/les/internal/checks/common" // registers the cross-platform checks
-	_ "github.com/thinkIdentity/les/internal/checks/darwin" // macOS checks (run only on macOS)
-	_ "github.com/thinkIdentity/les/internal/checks/linux"  // Linux checks (run only on Linux)
+	_ "github.com/thinkIdentity/les/internal/checks/common"  // registers the cross-platform checks
+	_ "github.com/thinkIdentity/les/internal/checks/darwin"  // macOS checks (run only on macOS)
+	_ "github.com/thinkIdentity/les/internal/checks/linux"   // Linux checks (run only on Linux)
+	_ "github.com/thinkIdentity/les/internal/checks/windows" // Windows checks (run only on Windows)
 	"github.com/thinkIdentity/les/internal/cli"
 	"github.com/thinkIdentity/les/internal/consent"
 	"github.com/thinkIdentity/les/internal/coverage"
@@ -132,7 +133,8 @@ func newEnv(ctx context.Context, plan scope.Plan, progress func(fswalk.Progress)
 	facts.Notes = append(facts.Notes, notes...)
 	e := &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, EnvNames: envNames, Cov: cov,
 		Root: plan.Root, Thorough: plan.Thorough,
-		FS: fswalk.NewFS(plan.Root, systemReads(plan), plan.Exclusions, runtime.GOOS, cov)}
+		Registry: platform.NewRegistry(platform.OSRegistry(), registryKeys(plan), cov),
+		FS:       fswalk.NewFS(plan.Root, systemReads(plan), plan.Exclusions, runtime.GOOS, cov)}
 	if !slices.ContainsFunc(plan.Domains, func(d model.Domain) bool { return slices.Contains(fileDomains, d) }) {
 		return e, nil // e.g. --only os: no walk needed
 	}
@@ -145,6 +147,19 @@ func newEnv(ctx context.Context, plan scope.Plan, progress func(fswalk.Progress)
 	}
 	e.Index = ix
 	return e, nil
+}
+
+// registryKeys collects the registry key prefixes the selected checks
+// declare; the scoped registry allows nothing else.
+func registryKeys(plan scope.Plan) []string {
+	var out []string
+	for _, c := range checks.All() {
+		m := c.Meta()
+		if slices.Contains(plan.Domains, m.Domain) && slices.Contains(m.OS, runtime.GOOS) {
+			out = append(out, m.Registry...)
+		}
+	}
+	return out
 }
 
 // systemReads collects the fixed system paths the selected checks declare in

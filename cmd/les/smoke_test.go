@@ -31,9 +31,9 @@ func TestSmokeOSChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: e.Facts.OS, Domains: plan.Domains, Workers: 2})
-	want := 22 // macOS and Linux: OS baseline, persistence, network, browser (B7); Windows gets its own in B8
+	want := 22 // macOS and Linux: OS baseline, persistence, network, browser (B7)
 	if runtime.GOOS == "windows" {
-		want = 7 // OS-00 and the cross-platform PER-07, PER-08, BRW-01, -02, -04, -05
+		want = 20 // OS-00, the Windows OS baseline (B8a), PER-07, PER-08, BRW-01, -02, -04, -05
 	}
 	if len(outs) < want {
 		t.Fatalf("only %d OS checks ran", len(outs))
