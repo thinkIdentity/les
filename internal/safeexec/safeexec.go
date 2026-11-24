@@ -375,6 +375,10 @@ func MinimalEnv(goos string, getenv func(string) string) []string {
 		"WINDIR=" + root,
 		"SystemDrive=" + root[:2],
 		`PSModulePath=` + root + `\System32\WindowsPowerShell\v1.0\Modules`,
+		// An invalid location turns off PowerShell's module-analysis cache, so
+		// LES does not leave ModuleAnalysisCache in the user's local app data
+		// (seen by TestE2EFilesUnchanged; documented in about_Environment_Variables).
+		"PSModuleAnalysisCachePath=NUL",
 	}
 	// Folders PowerShell and system tools need to start; never secrets.
 	for _, k := range []string{"USERPROFILE", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "ProgramData", "ProgramFiles"} {
