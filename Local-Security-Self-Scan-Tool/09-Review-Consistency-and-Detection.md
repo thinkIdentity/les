@@ -251,4 +251,11 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 - F3: one inventory PowerShell script per scan, shared through `oskit.RunShared`.
 - The registry is scoped like files: `CheckMeta.Registry` key prefixes, enforced in tests as well.
 
-**B8b:** B5 (PER-08 signatures), B6 (NET-05 root store from the registry) |
+**Applied in B8b (2026-11-24):**
+- B6: NET-05 reads the user root store from the registry.
+- B5 **deferred to v1.1**: PER-08 signature status. It would need `codesign` on arbitrary Downloads files and a second PowerShell call (`Get-AuthenticodeSignature`); PER-08 counts installers and programs instead.
+
+**Found by the Windows CI smoke run:**
+- The registry reader answered all registry-based checks on its first real run.
+- The inventory script took 41 s on a cold CI VM, so it got its own 2-minute limit, and it now reports per-section timings that the smoke test logs.
+- Windows non-admin coverage is 24 of 25 (96%); OS-09 is Unknown on Windows Server by design. |

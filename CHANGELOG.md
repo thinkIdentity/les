@@ -7,8 +7,52 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B8 (v0.8.0) is delivered in two PRs: B8a registry and Windows OS baseline (this section), and
-B8b Windows persistence, network and browser.
+### Changed (documentation, after v0.8.0)
+- README: Windows build and run commands (`.\build.ps1`, `.\bin\les.exe`; no wrapper
+  script is needed), the planned download packages, and the exit codes `6` and `130`
+  (in place since B4).
+- Packaging decided for B10 (07 B10): macOS `.dmg` and `.pkg`, Windows `.zip` with
+  `les.exe`, Linux `.tar.gz`. Signing certificates are not available yet, so packages start
+  unsigned for internal use. `les.exe` started by double-click will wait for Enter before
+  its console closes.
+
+B8 was delivered in two PRs. The tag `v0.8.0` was placed after B8a (registry and Windows OS
+baseline, PR #17) only; B8b (Windows persistence, network and browser) is released as
+**v0.8.1**, so the published `v0.8.0` tag is not moved. Exit gate (non-admin coverage ≥ 85%): the Windows CI smoke
+run answered 24 of 25 checks (96%) before B8b; OS-09 is Unknown on Windows Server by design.
+Still to do by hand: the Windows 11 Home and Pro VM runs, and the Defender check on the
+unsigned dev build (07 B8).
+
+### Added (B8b: Windows persistence, network and browser)
+- Persistence:
+  - PER-03: Run / RunOnce keys (HKCU, HKLM, WOW6432Node) and both Startup folders.
+  - PER-04: scheduled tasks from `schtasks /query /xml` (UTF-16, multiple documents, task
+    paths from comments; `\Microsoft\` and disabled tasks skipped).
+  - PER-05: automatic services whose program is in a user-writable folder.
+- `oskit.WinSuspicious`: encoded or hidden PowerShell, download-and-run, `mshta` /
+  `regsvr32` / `rundll32` script loaders, `certutil` / `bitsadmin` downloads, scripts from
+  user folders, programs in Temp or Public. AppData alone is not suspicious, so Teams,
+  Discord and OneDrive stay clean. Temp, encoded PowerShell, download-and-run, loaders and
+  downloaders are compromise indicators.
+- Network:
+  - NET-01: listeners on all interfaces, from the inventory; Windows system ports and the
+    dynamic RPC range are ignored.
+  - NET-02: outbound blocked by default, or an outbound firewall app.
+  - NET-03: the hosts file.
+  - NET-04: the user's proxy and PAC script, hosts only.
+  - NET-05: root certificates in the user store, from the registry (09 B6).
+  - NET-06: VPN connections.
+  - NET-07: open Wi-Fi networks set to connect automatically, from the profile XML files
+    (admin-only, since the files are readable by administrators only).
+- Browser:
+  - BRW-03 on Windows: the newest Chromium version folder, or Firefox's executable.
+  - BRW-05 on Windows: Run keys (indicator) and `.lnk` shortcuts, searched in UTF-16. Startup
+    shortcuts are indicators; Desktop and Start Menu shortcuts are not.
+- The inventory script reports cumulative milliseconds after each part, and the Windows
+  smoke test logs them (a cold run took 41 s on the CI VM).
+- Fixtures for every new check, including a UTF-16 `schtasks` export and Wi-Fi profile XML.
+  Mutations of the UTF-16 decoding and the user-writable test were caught.
+- Deferred to v1.1: PER-08 signature status (09 B5).
 
 ### Added (B8a: Windows registry and OS baseline)
 - `platform.Registry`: read-only registry access with no `x/sys`, which links `net`
