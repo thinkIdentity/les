@@ -55,6 +55,11 @@ isolation proofs, and B9c user experience.
   printed so it can be kept as a regression test.
 
 ### Changed (B9b)
+- Found by `TestE2EFilesUnchanged` on Windows: the PowerShell that LES starts left
+  `ModuleAnalysisCache` and `StartupProfileData-NonInteractive` in the user's
+  `AppData\Local\Microsoft\Windows\PowerShell`. The child environment now sets
+  `PSModuleAnalysisCachePath=NUL`, which turns the cache off. The start-up profile has
+  no setting to turn it off; the test allows only that file, and the README says so.
 - 07 B9 test contract: the isolation methods changed from `unshare -rn`, `pfctl` and
   Windows Sandbox. `unshare -rn` maps the user to root and shows root-owned files as
   `nobody`, which changes OS results. `pfctl` block-all would cut the CI runner off.

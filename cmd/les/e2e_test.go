@@ -500,12 +500,49 @@ func snapshotAll(t *testing.T, w e2eWorld) map[string]snapshot {
 	}
 }
 
-// diffAll reports every added, removed or changed entry.
+// diffAll reports every added, removed or changed entry, except the known
+// side effect of Windows PowerShell below.
 func diffAll(t *testing.T, before, after map[string]snapshot) {
 	t.Helper()
 	for _, name := range []string{"home", "cwd", "$HOME", "temp"} {
 		for _, d := range diffSnapshot(before[name], after[name]) {
+			if name == "$HOME" && runtime.GOOS == "windows" && powerShellOwn(d) {
+				continue
+			}
 			t.Errorf("%s: %s", name, d)
+		}
+	}
+}
+
+// powerShellProfile is the .NET startup profile Windows PowerShell 5.1
+// writes on every start (multicore JIT); it has no switch to turn it off.
+// LES's own reports are the only other file it may leave (README
+// "Read-only"). The module-analysis cache is turned off (safeexec.MinimalEnv).
+const powerShellProfile = `AppData\Local\Microsoft\Windows\PowerShell\StartupProfileData-NonInteractive`
+
+// powerShellOwn reports whether a diff line is that profile or one of the
+// folders that hold it.
+func powerShellOwn(d string) bool {
+	verb, p, _ := strings.Cut(d, " ")
+	if verb != "added" && verb != "changed" {
+		return false
+	}
+	return strings.EqualFold(p, powerShellProfile) ||
+		(len(p) < len(powerShellProfile) && strings.EqualFold(p+`\`, powerShellProfile[:len(p)+1]))
+}
+
+func TestPowerShellOwn(t *testing.T) {
+	for d, want := range map[string]bool{
+		`added AppData\Local\Microsoft`:                                        true,
+		`added AppData\Local\Microsoft\Windows`:                                true,
+		`changed ` + powerShellProfile:                                         true,
+		`removed ` + powerShellProfile:                                         false,
+		`added AppData\Local\Micro`:                                            false,
+		`added AppData\Local\Microsoft\Windows\PowerShell\ModuleAnalysisCache`: false,
+		`added AppData\Roaming\x`:                                              false,
+	} {
+		if got := powerShellOwn(d); got != want {
+			t.Errorf("powerShellOwn(%q) = %v, want %v", d, got, want)
 		}
 	}
 }
