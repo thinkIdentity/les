@@ -200,8 +200,16 @@ func newWorld(t *testing.T) e2eWorld {
 	if err := testutil.BuildHome(w.home, "dev-messy"); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{w.cwd, w.decoyHome, w.tmp} {
-		if err := os.Mkdir(d, 0o700); err != nil {
+	dirs := []string{w.cwd, w.decoyHome, w.tmp}
+	if runtime.GOOS == "windows" {
+		// A real profile always has these. Windows creates them on first use
+		// of the known-folder paths, which it builds from %USERPROFILE% (seen
+		// on CI: "added AppData\Roaming" from a command LES started), so the
+		// decoy has them up front; anything written inside them still fails.
+		dirs = append(dirs, filepath.Join(w.decoyHome, "AppData", "Roaming"), filepath.Join(w.decoyHome, "AppData", "Local"))
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -335,10 +343,15 @@ func firewallBlock(t *testing.T, bin string) {
 		}
 		return strings.TrimSpace(string(out))
 	}
+	// The firewall matches a program by its full long path; the temp folder
+	// can be given in 8.3 form (C:\Users\RUNNER~1\...), so resolve it.
+	if long, err := filepath.EvalSymlinks(bin); err == nil {
+		bin = long
+	}
 	programs := []string{bin}
 	for _, s := range safeexec.Table("windows", os.Getenv) {
 		for _, p := range s.Paths {
-			if !slices.Contains(programs, p) {
+			if !slices.ContainsFunc(programs, func(q string) bool { return strings.EqualFold(p, q) }) {
 				programs = append(programs, p)
 			}
 		}
@@ -354,14 +367,25 @@ func firewallBlock(t *testing.T, bin string) {
 			pwsh(`Set-NetFirewallProfile -Name ` + off + ` -Enabled False`)
 		}
 	})
+	// One rule per program; a failure names its program and the reason
+	// (a silent failure left 8 of 9 rules on CI).
 	var b strings.Builder
 	for _, p := range programs {
-		fmt.Fprintf(&b, "New-NetFirewallRule -DisplayName 'LES-E2E' -Direction Outbound -Action Block -Program '%s' | Out-Null; ", strings.ReplaceAll(p, "'", "''"))
+		fmt.Fprintf(&b, "try { New-NetFirewallRule -DisplayName 'LES-E2E' -Direction Outbound -Action Block -Program '%s' -ErrorAction Stop | Out-Null } catch { 'FAILED %s: ' + $_.Exception.Message }; ",
+			strings.ReplaceAll(p, "'", "''"), strings.ReplaceAll(p, "'", "''"))
 	}
-	pwsh(b.String())
-	got := pwsh(`@(Get-NetFirewallRule -DisplayName 'LES-E2E' -ErrorAction SilentlyContinue).Count`)
-	if got != strconv.Itoa(len(programs)) {
-		t.Fatalf("%s LES-E2E firewall rules, want %d", got, len(programs))
+	if out := pwsh(b.String()); out != "" {
+		t.Fatalf("firewall rules:\n%s", out)
+	}
+	ruled := pwsh(`(Get-NetFirewallRule -DisplayName 'LES-E2E' -ErrorAction SilentlyContinue | Get-NetFirewallApplicationFilter | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_.Program) }) -join "` + "`n" + `"`)
+	have := strings.Split(ruled, "\n")
+	for _, p := range programs {
+		if !slices.ContainsFunc(have, func(q string) bool { return strings.EqualFold(strings.TrimSpace(q), p) }) {
+			t.Errorf("no LES-E2E firewall rule for %s", p)
+		}
+	}
+	if t.Failed() {
+		t.Fatalf("rules found for:\n%s", ruled)
 	}
 	if still := pwsh(`(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count`); still != "0" {
 		t.Fatalf("%s firewall profiles still off", still)
