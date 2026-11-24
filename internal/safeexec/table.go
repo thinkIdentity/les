@@ -204,7 +204,6 @@ const InventoryScript = `$o = [ordered]@{}; $t = [ordered]@{}; $sw = [Diagnostic
 	`try { $o.Firewall = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction) } catch { }; $t.Firewall = $sw.ElapsedMilliseconds; ` +
 	`try { $o.Listen = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object LocalAddress,LocalPort,OwningProcess) } catch { }; $t.Listen = $sw.ElapsedMilliseconds; ` +
 	`try { $o.Hotfix = @(Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | ForEach-Object { $_.InstalledOn.ToString('o') }) } catch { }; $t.Hotfix = $sw.ElapsedMilliseconds; ` +
-	`try { $o.Vpn = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name) } catch { }; $t.Vpn = $sw.ElapsedMilliseconds; ` +
 	`try { $o.Guest = Get-LocalUser -ErrorAction Stop | Where-Object { $_.SID.Value -like '*-501' } | Select-Object Enabled } catch { }; $t.Guest = $sw.ElapsedMilliseconds; ` +
 	`try { $o.BitLocker = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch { }; $t.BitLocker = $sw.ElapsedMilliseconds; ` +
 	`$o.Timing = [pscustomobject]$t; [pscustomobject]$o`

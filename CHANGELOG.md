@@ -7,6 +7,31 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+B9 (v0.9.0-rc.1) is delivered in three PRs: B9a performance and load (this section), B9b
+isolation proofs, and B9c user experience.
+
+### Added (B9a: performance and load)
+- **Content read-rate cap** (README-Architecture §15.1): in the default low-impact mode,
+  file contents are read at no more than about 40 MB/s on average, across all readers (a
+  token bucket in `fswalk.FS`; the first 250 ms of reading goes unpaced, so small files
+  are not delayed). `--fast` removes it. Tested with a fake clock (`TestFSReadRate`).
+- **The Windows inventory starts during the walk.** The CI timings showed 52 s in total,
+  32.5 s of it in `Get-MpComputerStatus`. The script now starts in the background as soon
+  as the environment exists (after consent) when the OS or network categories are
+  selected, and the checks reuse the same run (`TestPrewarmRunsInventoryOnce`).
+- NET-06 on Windows reads the VPN phone books (`rasphone.pbk`, user and all-users, UTF-16
+  aware) instead of `Get-VpnConnection`, which spent 6.5 s loading its module.
+- **Binary-size gate:** `build.sh --all` and `build.ps1 -All` fail if a target is over the
+  15 MB KPI (they are about 6 MB) and print each size.
+- **Load harness** (`cmd/les/load_test.go`): `TestMemoryCeiling` runs the real pipeline on
+  a generated 4,000-file home on every run (peak Go memory 23 MB; KPI 300 MB).
+  `TestLoadKPIs` is the S1 benchmark on demand (`LES_BENCH_FILES=500000`, optionally
+  `LES_BENCH_FAST=1`). At 51,000 generated files on the development Mac it took 19 s in
+  low-impact mode and 3 s with `--fast`, peaking at about 50 MB. Both use only the
+  categories that read nothing outside the generated home.
+- 09 §3 "Where each fix lands" is now one subsection per increment instead of a table. The
+  multi-line entries added since B5 had broken the table's rendering.
+
 ### Changed (documentation, after v0.8.0)
 - README: Windows build and run commands (`.\build.ps1`, `.\bin\les.exe`; no wrapper
   script is needed), the planned download packages, and the exit codes `6` and `130`

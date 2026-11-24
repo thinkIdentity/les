@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thinkIdentity/les/internal/checks/oskit"
 	"github.com/thinkIdentity/les/internal/coverage"
 	"github.com/thinkIdentity/les/internal/env"
 	"github.com/thinkIdentity/les/internal/fswalk"
@@ -534,3 +535,25 @@ func TestRunJSONWriteError(t *testing.T) {
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+// TestPrewarmRunsInventoryOnce: on Windows the inventory starts before the
+// walk, and the checks reuse that one run; elsewhere, or without the OS and
+// network categories, nothing starts.
+func TestPrewarmRunsInventoryOnce(t *testing.T) {
+	calls := &testutil.Calls{}
+	e := &env.Env{Run: testutil.FakeRunner{Calls: calls, Results: map[string]testutil.FakeResult{string(safeexec.WindowsInventory): {Out: []byte("{}")}}}}
+	<-prewarm(context.Background(), e, scope.Plan{Domains: []model.Domain{model.Secrets, model.OSBaseline}}, "windows")
+	if o := oskit.RunShared(context.Background(), e, safeexec.WindowsInventory); !o.OK() || calls.Len() != 1 {
+		t.Errorf("inventory ran %d times (want 1, shared), result %+v", calls.Len(), o)
+	}
+	for _, tc := range []struct {
+		goos    string
+		domains []model.Domain
+	}{{"darwin", []model.Domain{model.OSBaseline}}, {"windows", []model.Domain{model.Secrets, model.Git}}} {
+		c := &testutil.Calls{}
+		<-prewarm(context.Background(), &env.Env{Run: testutil.FakeRunner{Calls: c}}, scope.Plan{Domains: tc.domains}, tc.goos)
+		if c.Len() != 0 {
+			t.Errorf("%s %v: prewarm ran %v", tc.goos, tc.domains, c.Log())
+		}
+	}
+}

@@ -49,7 +49,12 @@ foreach ($t in $targets) {
     $ext = if ($goos -eq 'windows') { '.exe' } else { '' }
     $out = "dist/les-$goos-$goarch$ext"
     Build-Les $goos $goarch $out
-    Write-Output "built $out"
+    $size = (Get-Item $out).Length
+    if ($size -gt 15MB) {
+        Write-Error "$out is $size bytes, over the 15 MB limit (01 section 9 KPI)"
+        exit 1
+    }
+    Write-Output "built $out ($([int]($size / 1KB)) KiB)"
 }
 # Same format as sha256sum: "<hash>  <file>", LF line endings.
 $lines = Get-ChildItem dist -Filter 'les-*' | Sort-Object Name | ForEach-Object {
