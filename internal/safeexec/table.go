@@ -194,18 +194,20 @@ func removeBroad(sys32 string) Spec {
 // (TestPowerShellArgsFixed). Each cmdlet is in its own try, so one failure
 // (Defender when another antivirus is active) does not lose the rest. Dates
 // use the culture-invariant 'o' format and the result is JSON, so parsing
-// does not depend on the display language (09 F2).
-const InventoryScript = `$o = [ordered]@{}; ` +
-	`try { $o.Defender = Get-MpComputerStatus -ErrorAction Stop | Select-Object AMRunningMode,AMServiceEnabled,RealTimeProtectionEnabled,AntivirusEnabled,AntivirusSignatureAge } catch { }; ` +
-	`try { $o.DefenderPrefs = Get-MpPreference -ErrorAction Stop | Select-Object EnableControlledFolderAccess } catch { }; ` +
-	`try { $o.AV = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct -ErrorAction Stop | Select-Object displayName,productState) } catch { }; ` +
-	`try { $o.Firewall = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction) } catch { }; ` +
-	`try { $o.Listen = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object LocalAddress,LocalPort,OwningProcess) } catch { }; ` +
-	`try { $o.Hotfix = @(Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | ForEach-Object { $_.InstalledOn.ToString('o') }) } catch { }; ` +
-	`try { $o.Vpn = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name) } catch { }; ` +
-	`try { $o.Guest = Get-LocalUser -ErrorAction Stop | Where-Object { $_.SID.Value -like '*-501' } | Select-Object Enabled } catch { }; ` +
-	`try { $o.BitLocker = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch { }; ` +
-	`[pscustomobject]$o`
+// does not depend on the display language (09 F2). Timing records the
+// elapsed milliseconds after each part, so a slow cmdlet shows up in the
+// smoke test (a cold run took 41 s on a CI VM).
+const InventoryScript = `$o = [ordered]@{}; $t = [ordered]@{}; $sw = [Diagnostics.Stopwatch]::StartNew(); ` +
+	`try { $o.Defender = Get-MpComputerStatus -ErrorAction Stop | Select-Object AMRunningMode,AMServiceEnabled,RealTimeProtectionEnabled,AntivirusEnabled,AntivirusSignatureAge } catch { }; $t.Defender = $sw.ElapsedMilliseconds; ` +
+	`try { $o.DefenderPrefs = Get-MpPreference -ErrorAction Stop | Select-Object EnableControlledFolderAccess } catch { }; $t.DefenderPrefs = $sw.ElapsedMilliseconds; ` +
+	`try { $o.AV = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct -ErrorAction Stop | Select-Object displayName,productState) } catch { }; $t.AV = $sw.ElapsedMilliseconds; ` +
+	`try { $o.Firewall = @(Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction) } catch { }; $t.Firewall = $sw.ElapsedMilliseconds; ` +
+	`try { $o.Listen = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Select-Object LocalAddress,LocalPort,OwningProcess) } catch { }; $t.Listen = $sw.ElapsedMilliseconds; ` +
+	`try { $o.Hotfix = @(Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | ForEach-Object { $_.InstalledOn.ToString('o') }) } catch { }; $t.Hotfix = $sw.ElapsedMilliseconds; ` +
+	`try { $o.Vpn = @(Get-VpnConnection -ErrorAction Stop | Select-Object Name) } catch { }; $t.Vpn = $sw.ElapsedMilliseconds; ` +
+	`try { $o.Guest = Get-LocalUser -ErrorAction Stop | Where-Object { $_.SID.Value -like '*-501' } | Select-Object Enabled } catch { }; $t.Guest = $sw.ElapsedMilliseconds; ` +
+	`try { $o.BitLocker = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch { }; $t.BitLocker = $sw.ElapsedMilliseconds; ` +
+	`$o.Timing = [pscustomobject]$t; [pscustomobject]$o`
 
 // InventoryTimeout is the time limit for the inventory script.
 const InventoryTimeout = 2 * time.Minute
