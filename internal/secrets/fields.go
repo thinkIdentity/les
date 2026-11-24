@@ -20,6 +20,20 @@ type Field struct {
 	value    int // capture group holding the value
 	name     int // capture group holding a variable name that must look secret; 0 = none
 	minLen   int
+	raw      bool // a plain pattern, not a secret: no value tests
+}
+
+// PatternField matches a pattern that is not a secret, such as a risky
+// command in shell history (SUP-12). Every match is reported; the whole
+// match is the "value". Use it with Only, so the reading, decoding (UTF-16)
+// and chunking of the secret scanner apply without the token rules.
+func PatternField(class string, sev model.Severity, pattern string) Field {
+	return Field{Class: class, Severity: sev, re: regexp.MustCompile(pattern), raw: true}
+}
+
+// Only returns a scanner that runs just the given fields, no token rules.
+func Only(fields ...Field) *Scanner {
+	return &Scanner{fields: fields}
 }
 
 // NewField compiles a structural detector. valueGroup is the capture group
@@ -56,6 +70,9 @@ var (
 // reference to where the secret really lives (an environment variable, a
 // command, a file path or a password-manager reference such as op://).
 func (f *Field) accept(data []byte, ix []int) bool {
+	if f.raw {
+		return true
+	}
 	v := data[ix[2*f.value]:ix[2*f.value+1]]
 	if len(v) < f.minLen || placeholderLike(v) || knownExample(v) {
 		return false

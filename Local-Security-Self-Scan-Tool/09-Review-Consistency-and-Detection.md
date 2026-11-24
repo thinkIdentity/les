@@ -191,6 +191,12 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 - C13 (canary run with `--debug --verbose-coverage --json`, a forced panic, and URL, HTML, JS and UTF-16 forms).
 
 **Found by the canary test:** a secret in a file name leaked through the `--verbose-coverage` read list. `report.Build` now masks every path, command line and label (C14 at the output boundary). |
-| B6 | C.3 (SUP-06), B1 |
+| B6 | **Applied in B6a (2026-11-24):**
+- C.3: SUP-06 looks the `.pth` up in its site-packages `RECORD`s and compares the sha256. An unowned or modified file is a compromise indicator through the new `Result.Indicator`, so the check is not always one. Known names owned by a package are Info. `_virtualenv.pth` with exactly `import _virtualenv` is accepted, since virtualenv writes it outside any `RECORD`.
+- B1: taps are read from the Taps folders, and `brew` is listed in 02 as never run.
+
+**Found while building:** macOS `sudo pip3` installs into `/Library/Python/3.9/…` (version folder `3.9`, not `python3.9`). Fixtures now use each OS's real layout.
+
+**B6b/B6c:** AIA-07 and GIT-03 as views (C3) |
 | B7 | B4, B8, B10, B11, B2 |
 | B8 | B5, B6, B7, B9, F3 |

@@ -7,7 +7,49 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B5 (v0.5.0) is delivered in two PRs: B5a (secrets engine) and B5b (SEC checks).
+B6 (v0.6.0) is delivered in three PRs: B6a supply chain (this section), B6b AI agents and
+IDE, and B6c Git.
+
+### Added (B6a: supply-chain checks)
+- SUP-01…16 (02 §C):
+  - Cooldowns: SUP-01 pip `uploaded-prior-to`, SUP-02 uv `exclude-newer`, SUP-03 npm
+    `min-release-age` (pnpm `minimum-release-age`).
+  - npm settings: SUP-04 `ignore-scripts`, SUP-05 `save-exact`.
+  - Python start-up code: SUP-06 executable `.pth` files, SUP-07 `sitecustomize` /
+    `usercustomize`.
+  - SUP-08: packages installed into system Python with sudo.
+  - SUP-09: global npm inventory.
+  - Projects: SUP-10 missing lockfiles (monorepo-aware; fully pinned requirements count as a
+    lock), SUP-11 requirements without `--hash`.
+  - SUP-12: download-and-run commands (`curl | sh`, `irm | iex`) in history, including UTF-16
+    PowerShell history.
+  - SUP-13: registries over `http://` and pip `extra-index-url`.
+  - SUP-14: third-party Homebrew taps and Scoop buckets.
+  - SUP-15: packages installed in the last 7 days.
+  - SUP-16: package firewall (Socket `sfw`, Aikido Safe Chain).
+- Settings are resolved the way the tools do: global config, then user config (the last
+  occurrence wins), then environment variables. A tool that isn't present gives Not
+  applicable, not a false Fail. No package manager is ever run.
+- SUP-06 follows 09 C.3. Each executable `.pth` is looked up in its site-packages `RECORD`
+  files and its sha256 compared. A file owned by no package, or changed since install, is a
+  compromise indicator. A known name owned by its package is Info.
+- `Result.Indicator`: a check can mark one result as a compromise signal (score, Top 10 and
+  report use `Result.IsIndicator`).
+- The walker indexes `site-packages` / `dist-packages` folders (category `site-packages`).
+- `secrets.PatternField` and `secrets.Only`: non-secret patterns scanned with the same
+  streaming, UTF-16-aware reader (used by SUP-12; its evidence never includes the command
+  text).
+- Test contract (07 B6): `TestEveryCheckHasFixtures` requires a pass, a fail and an unknown
+  fixture for every SUP, AIA and GIT check (81 SUP fixtures). `TestCheckMetaComplete`
+  requires references on every check. Fixtures redirect every system path into a temporary
+  folder, so results never depend on the machine running the tests.
+- `dev-messy` now carries an unowned `.pth` and a `curl | bash` history line. Test
+  `TestDevMessyAttackChain`: SUP-06 is pinned first as a compromise signal, and attack-chain
+  steps 1–4 are filled.
+
+## [0.5.0] - B5: secrets engine and SEC checks
+
+B5 was delivered in two PRs: B5a (secrets engine) and B5b (SEC checks).
 
 ### Added (B5b: SEC checks)
 - The 17 secret checks (02 §B), in `internal/checks/common`:

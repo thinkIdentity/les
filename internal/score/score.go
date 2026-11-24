@@ -113,7 +113,7 @@ func Compute(items []Item, selected []model.Domain) Summary {
 			if step := it.Meta.KillChainStep; step >= 1 && step <= 6 {
 				s.KillChain[step]++
 			}
-			if it.Meta.Indicator {
+			if it.Result.IsIndicator(it.Meta) {
 				s.Indicators = append(s.Indicators, it.Meta.ID)
 			}
 		case model.Unknown:
@@ -177,7 +177,7 @@ func Compute(items []Item, selected []model.Domain) Summary {
 			continue
 		}
 		s.Top = append(s.Top, Fix{CheckID: it.Meta.ID, Title: it.Meta.Title, Severity: it.Result.Effective(it.Meta).String(),
-			Count: max(it.Result.Count, 1), EffortMin: it.Meta.EffortMin, Indicator: it.Meta.Indicator})
+			Count: max(it.Result.Count, 1), EffortMin: it.Meta.EffortMin, Indicator: it.Result.IsIndicator(it.Meta)})
 	}
 	return s
 }
@@ -215,8 +215,8 @@ func grade(v, criticals int) (string, string) {
 // compareFixes orders failed checks: compromise indicators first, then by
 // severity, then by risk reduced per minute of effort, then by ID.
 func compareFixes(a, b Item) int {
-	if a.Meta.Indicator != b.Meta.Indicator {
-		if a.Meta.Indicator {
+	if ai, bi := a.Result.IsIndicator(a.Meta), b.Result.IsIndicator(b.Meta); ai != bi {
+		if ai {
 			return -1
 		}
 		return 1

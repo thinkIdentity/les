@@ -2,6 +2,7 @@ package score
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/thinkIdentity/les/internal/model"
@@ -201,5 +202,19 @@ func TestMirrorCountsEachSecretOnce(t *testing.T) {
 	s := Compute([]Item{a, b, c}, model.AllDomainKeys())
 	if s.Mirror.Total != 3 || s.Mirror.ByCheck["SEC-02"] != 2 || s.Mirror.ByCheck["SEC-03"] != 1 || s.Mirror.ByCheck["SEC-06"] != 0 {
 		t.Errorf("mirror = %+v, want total 3 (2 + 1 new)", s.Mirror)
+	}
+}
+
+// TestResultIndicator: a check that is a compromise signal only sometimes
+// (SUP-06) marks the result, and only a failed result counts.
+func TestResultIndicator(t *testing.T) {
+	a := item("SUP-06", model.SupplyChain, model.High, model.Fail)
+	a.Result.Indicator = true
+	b := item("SUP-04", model.SupplyChain, model.Critical, model.Fail)
+	c := item("SUP-07", model.SupplyChain, model.High, model.Pass)
+	c.Result.Indicator = true // ignored: not failed
+	s := Compute([]Item{a, b, c}, model.AllDomainKeys())
+	if !slices.Equal(s.Indicators, []string{"SUP-06"}) || s.Top[0].CheckID != "SUP-06" || !s.Top[0].Indicator {
+		t.Errorf("indicators %v, top %+v", s.Indicators, s.Top)
 	}
 }
