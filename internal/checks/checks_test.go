@@ -25,7 +25,7 @@ func withEmptyRegistry(t *testing.T) {
 	t.Helper()
 	mu.Lock()
 	saved := registry
-	registry = map[string]Check{}
+	registry = map[string][]Check{}
 	mu.Unlock()
 	t.Cleanup(func() { mu.Lock(); registry = saved; mu.Unlock() })
 }
@@ -55,4 +55,28 @@ func TestRegisterRejects(t *testing.T) {
 			Register(c)
 		})
 	}
+}
+
+// TestRegisterOnePerOS: one ID may have an implementation per OS, but two
+// for the same OS are rejected; For picks the one for the running OS.
+func TestRegisterOnePerOS(t *testing.T) {
+	withEmptyRegistry(t)
+	mac, lin := meta("OS-01"), meta("OS-01")
+	mac.OS, mac.Fix = []string{"darwin"}, map[string]string{"darwin": "f"}
+	Register(stub{mac})
+	Register(stub{lin})
+	if len(All()) != 2 || All()[0].Meta().OS[0] != "darwin" {
+		t.Errorf("All() = %v", All())
+	}
+	if f := For("linux"); len(f) != 1 || f[0].Meta().OS[0] != "linux" {
+		t.Errorf("For(linux) = %v", f)
+	}
+	both := meta("OS-01")
+	both.OS, both.Fix = []string{"darwin", "windows"}, map[string]string{"darwin": "f", "windows": "f"}
+	defer func() {
+		if r := recover(); r == nil {
+			t.Error("overlapping OS registration accepted")
+		}
+	}()
+	Register(stub{both})
 }

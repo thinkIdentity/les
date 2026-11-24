@@ -22,6 +22,7 @@ const (
 	DarwinScreenLockStatus model.CommandID = "darwin.sysadminctl.screenlock"
 	DarwinLaunchctlPrint   model.CommandID = "darwin.launchctl.print"
 	DarwinPlutilJSON       model.CommandID = "darwin.plutil.json"
+	DarwinPlutilXML        model.CommandID = "darwin.plutil.xml"
 	DarwinCodesignInfo     model.CommandID = "darwin.codesign.info"
 	DarwinSfltoolBTM       model.CommandID = "darwin.sfltool.dumpbtm"
 	DarwinLsofListen       model.CommandID = "darwin.lsof.listen"
@@ -109,6 +110,10 @@ func darwinTable() []Spec {
 	launchctl.Vars = []Arg{oneOf("system/com.openssh.sshd", "system/com.apple.screensharing", "system/com.apple.smbd")}
 	plutil := s(DarwinPlutilJSON, "/usr/bin/plutil", "-convert", "json", "-o", "-")
 	plutil.Vars = []Arg{pathArg}
+	plutilXML := s(DarwinPlutilXML, "/usr/bin/plutil", "-convert", "xml1", "-o", "-")
+	plutilXML.Vars = []Arg{pathArg} // binary plists with dates, which the JSON form refuses
+	screenLock := s(DarwinScreenLockStatus, "/usr/sbin/sysadminctl", "-screenLock", "status")
+	screenLock.Stderr = true // sysadminctl logs its answer to stderr
 	codesign := s(DarwinCodesignInfo, "/usr/bin/codesign", "-dv")
 	codesign.Vars, codesign.Stderr = []Arg{pathArg}, true
 	btm := s(DarwinSfltoolBTM, "/usr/bin/sfltool", "dumpbtm")
@@ -129,8 +134,8 @@ func darwinTable() []Spec {
 		defaults,
 		s(DarwinSwVers, "/usr/bin/sw_vers"),
 		s(DarwinIDGroups, "/usr/bin/id", "-Gn"),
-		s(DarwinScreenLockStatus, "/usr/sbin/sysadminctl", "-screenLock", "status"),
-		launchctl, plutil, codesign, btm,
+		screenLock,
+		launchctl, plutil, plutilXML, codesign, btm,
 		s(DarwinLsofListen, "/usr/sbin/lsof", "-iTCP", "-sTCP:LISTEN", "-nP"),
 		s(DarwinScutilProxy, "/usr/sbin/scutil", "--proxy"),
 		s(DarwinScutilVPN, "/usr/sbin/scutil", "--nc", "list"),
