@@ -202,6 +202,13 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 - Mixed-case placeholder matching rejected rare random tokens. Placeholders now match in lower, UPPER or Title case only, and short words only at a word start.
 - Guarded by `TestRuleRecallOnRandomSamples`.
 
-**B6b/B6c:** AIA-07 and GIT-03 as views (C3) |
+**Applied in B6b (2026-11-24):**
+- C3: AIA-07 is a view over SEC-11 with Info weight.
+- C9: permission-rule labels are cut at the command word (`Bash(curl …)`).
+- The canary test now also plants tokens in a broad allow rule and an MCP `env`, and runs with `--only sec,aia`.
+
+**Found while building:** shapeless secrets in MCP `env` blocks were not detected. `secrets.JSONAssignments` now applies, to agent and editor JSON configs only, and word-like values ("Password") are not reported.
+
+**B6c:** GIT-03 as a view (C3) |
 | B7 | B4, B8, B10, B11, B2 |
 | B8 | B5, B6, B7, B9, F3 |

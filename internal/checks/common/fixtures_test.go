@@ -29,13 +29,14 @@ type fixture struct {
 	setup  func(t *testing.T, home string) // after files are written, before the walk
 	want   model.Status
 	check2 func(t *testing.T, r model.Result) // extra assertions
+	inputs []model.Result                     // for a view (checks.View): the results it derives from
 }
 
 // fixtures is filled by the *_fixtures_test.go files of each domain.
 var fixtures []fixture
 
 // neverFails lists checks that by design cannot fail (pure inventories).
-var neverFails = map[string]string{"SUP-09": "inventory of global npm packages"}
+var neverFails = map[string]string{"SUP-09": "inventory of global npm packages", "AIA-05": "inventory of agent skills and plugins"}
 
 // fixtureDomains are the domains whose checks must have fixtures (07 B6).
 var fixtureDomains = []model.Domain{model.SupplyChain, model.AIAgents, model.Git}
@@ -117,7 +118,12 @@ func runFixture(t *testing.T, f fixture) model.Result {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		r := c.Run(ctx, e)
+		var r model.Result
+		if v, ok := c.(checks.View); ok {
+			r = v.Derive(f.inputs)
+		} else {
+			r = c.Run(ctx, e)
+		}
 		if err := r.Validate(); err != nil {
 			t.Fatalf("invalid result: %v", err)
 		}

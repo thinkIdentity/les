@@ -132,12 +132,12 @@ flowchart LR
 | ID | Check | How | Sev | Map |
 |----|-------|-----|-----|-----|
 | AIA-01 | IDE extension inventory | `~/.vscode/extensions`, Cursor, Windsurf, VSCodium folders: count, publisher, install date. Flag > 30 extensions, sideloaded VSIX, installs < 7 days old | Medium | tab 10 |
-| AIA-02 | Workspace Trust disabled | `settings.json` `security.workspace.trust.enabled: false` | High | tab 10 §3 |
-| AIA-03 | AI-agent auto-approve | Claude Code `settings.json` (`defaultMode: bypassPermissions`, broad `Bash(*)` allow), shell aliases containing `--dangerously-skip-permissions`, Cursor auto-run, VS Code `chat.tools.autoApprove` | High | tab 10 §2 |
+| AIA-02 | Workspace Trust disabled | **User** `settings.json` (Code, Cursor, Windsurf, VSCodium) `security.workspace.trust.enabled: false`. The setting is application-scoped, so a workspace `.vscode/settings.json` can't turn it off and is not reported | High | tab 10 §3 |
+| AIA-03 | AI-agent auto-approve | Claude Code `settings.json` / `settings.local.json`, user and project (`defaultMode: bypassPermissions`, broad `Bash(*)` / `Bash(sudo:*)` allow), Codex `config.toml` (`approval_policy = "never"`, `sandbox_mode = "danger-full-access"`), shell aliases containing `--dangerously-skip-permissions`, `--dangerously-bypass-approvals-and-sandbox` or `--yolo`, VS Code `chat.tools.autoApprove` / `chat.tools.global.autoApprove`. **Deferred:** Cursor auto-run, which is stored in Cursor's internal database, not in a settings file | High | tab 10 §2 |
 | AIA-04 | MCP server inventory | `claude_desktop_config.json`, `~/.claude.json`, `.cursor/mcp.json`, VS Code `mcp.json`. Flag unpinned `npx` / `uvx` launches and inline secrets in `env` | High | tab 10 §2 |
 | AIA-05 | Agent skills and plugins inventory | `~/.claude/skills`, plugin folders | Info | — |
 | AIA-06 | Projects with an agent but no security rules file | Repos with agent config but no security section in `CLAUDE.md` / `AGENTS.md` / rules file | Low | tab 10 §1 |
-| AIA-07 | Inline API keys in agent or IDE config | Covered by SEC-11, reported separately here | High | T1552.001 |
+| AIA-07 | Inline API keys in agent or IDE config | A view over SEC-11's evidence (09 C3): shown here with Info weight, scored once under SEC-11. SEC-11 also detects shapeless values under secret-like keys in agent and editor JSON configs (`"env": {"GH_TOKEN": "…"}`) | High (Info weight as a view) | T1552.001 |
 
 ## E. Git and identity (GIT-xx)
 

@@ -7,8 +7,38 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B6 (v0.6.0) is delivered in three PRs: B6a supply chain (this section), B6b AI agents and
-IDE, and B6c Git.
+B6 (v0.6.0) is delivered in three PRs: B6a supply chain, B6b AI agents and IDE, and B6c Git.
+
+### Added (B6b: AI-agent and IDE checks)
+- AIA-01…07 (02 §D):
+  - AIA-01: editor extensions in VS Code, Cursor, Windsurf and VSCodium (from each
+    `extensions.json`). Flags more than 30 extensions, `.vsix` sideloads, and installs in the
+    last 7 days.
+  - AIA-02: Workspace Trust turned off in user settings.
+  - AIA-03: agents set to act without asking: Claude Code `bypassPermissions` and broad
+    `Bash(*)` rules, Codex `approval_policy = "never"` and `danger-full-access`, VS Code
+    chat auto-approve, and `--dangerously-skip-permissions` / `--yolo` aliases.
+  - AIA-04: MCP servers in Claude Desktop, Claude Code (user and per-project), Cursor and
+    VS Code configs. Flags unpinned `npx` / `uvx` / `bunx` / `pnpm dlx` / `pipx run`
+    launches (including `@latest` and ranges), remote servers over `http://`, and secrets
+    written into `env`.
+  - AIA-05: inventory of skills, plugins, commands and sub-agents.
+  - AIA-06: agent-enabled repositories whose rules file has no security section.
+  - AIA-07: a view of SEC-11's keys found in agent and editor configs, with Info weight.
+- Fixture runner support for views; `TestEveryCheckHasFixtures` now covers every AIA check
+  (AIA-05, an inventory, never fails).
+- `dev-messy` adds user-level Workspace Trust off and an unpinned `npx` MCP server.
+  `TestDevMessyAttackChain` requires AIA-02, -03, -04 and -06 to fail.
+
+### Security (B6b)
+- Permission-rule labels show only the tool and command word (`Bash(curl …)`), because the
+  rest of a rule can hold a token (09 C9).
+- **Found by the extended canary test:** a shapeless secret in an MCP server's `env` was
+  not detected. `secrets.JSONAssignments` finds values under secret-like keys in agent and
+  editor JSON configs only (in general JSON such keys usually hold labels).
+- Name-based detectors no longer report word-like values ("Password", "changeit").
+- The canary test runs with `--only sec,aia` and plants tokens inside a broad allow rule
+  and an MCP `env`: 54 canaries, no leaks, mirror exact; 30 of 30 runs passed.
 
 ### Added (B6a: supply-chain checks)
 - SUP-01…16 (02 §C):
