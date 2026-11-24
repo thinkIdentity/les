@@ -39,7 +39,7 @@ var fixtures []fixture
 var neverFails = map[string]string{"SUP-09": "inventory of global npm packages", "AIA-05": "inventory of agent skills and plugins"}
 
 // fixtureDomains are the domains whose checks must have fixtures (07 B6).
-var fixtureDomains = []model.Domain{model.SupplyChain, model.AIAgents, model.Git}
+var fixtureDomains = []model.Domain{model.SupplyChain, model.AIAgents, model.Git, model.Persistence}
 
 // systemLists are every system path a B6 check reads; the fixture runner
 // redirects them into a temporary folder so no test depends on the machine.

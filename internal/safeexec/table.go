@@ -159,8 +159,8 @@ func linuxTable() []Spec {
 	mokutil.Optional = true
 	gsettings := s(LinuxGsettingsGet, []string{"/usr/bin/gsettings"}, "get")
 	gsettings.Vars = []Arg{
-		oneOf("org.gnome.desktop.screensaver", "org.gnome.desktop.session"),
-		oneOf("lock-enabled", "lock-delay", "idle-delay"),
+		oneOf("org.gnome.desktop.screensaver", "org.gnome.desktop.session", "org.gnome.system.proxy"),
+		oneOf("lock-enabled", "lock-delay", "idle-delay", "mode"),
 	}
 	gsettings.Optional = true
 	crontab := s(LinuxCrontabList, usrOrBin("crontab"), "-l")
