@@ -53,6 +53,30 @@ jobs:
         shell: bash
         run: ./build.sh && ./bin/les$(go env GOEXE) --version
 
+  e2e:
+    # Built binary, whole runner scanned twice: once normally, once with the
+    # network cut off (cmd/les/e2e_test.go). Results must match and no file
+    # outside the report folder may change (07 §4 B9).
+    name: e2e no network (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: E2E with and without network (Linux netns, macOS sandbox-exec, Windows Firewall)
+        env:
+          LES_E2E: "1"
+        run: go test -run '^TestE2E' -v -timeout 20m ./cmd/les/
+
   cross-compile:
     name: cross-compile (6 targets)
     runs-on: ubuntu-latest

@@ -32,6 +32,34 @@ isolation proofs, and B9c user experience.
 - 09 §3 "Where each fix lands" is now one subsection per increment instead of a table. The
   multi-line entries added since B5 had broken the table's rendering.
 
+### Added (B9b: isolation proofs)
+- **E2E with the network cut off** (`TestE2ENoNetwork`, new CI job `e2e no network`):
+  the built binary scans the whole disposable runner twice, once normally and once with
+  the network cut off for LES and every command it starts. Every check must give the same
+  status and count. The network is cut by:
+  - Linux: a new network namespace (`sudo unshare --net`, then `sudo -u` back to the
+    runner user);
+  - macOS: `sandbox-exec` with a profile that denies all IP traffic;
+  - Windows: Windows Firewall outbound block rules for `les.exe` and every program in the
+    command table.
+
+  Each method is proved first: only loopback exists in the namespace, the sandbox refuses
+  even a loopback listener, and the rules and profiles are counted. NET-01 on Linux is the
+  one allowed difference, because a new namespace has no listening sockets.
+- **File-system diff** (`TestE2EFilesUnchanged`, every test run): the built binary changes
+  nothing in the scanned home, the working folder, `$HOME` or the temp folder, and leaves
+  exactly one `.html` and one `.json` report, owner-only, with no temporary file left
+  behind.
+- **`fuzz-long` workflow**: each of the 8 fuzz targets runs for 1 h (or any `fuzztime`),
+  started by hand before a release (`gh workflow run fuzz-long`). A failing input is
+  printed so it can be kept as a regression test.
+
+### Changed (B9b)
+- 07 B9 test contract: the isolation methods changed from `unshare -rn`, `pfctl` and
+  Windows Sandbox. `unshare -rn` maps the user to root and shows root-owned files as
+  `nobody`, which changes OS results. `pfctl` block-all would cut the CI runner off.
+  Windows Sandbox is not available on CI runners.
+
 ### Changed (documentation, after v0.8.0)
 - README: Windows build and run commands (`.\build.ps1`, `.\bin\les.exe`; no wrapper
   script is needed), the planned download packages, and the exit codes `6` and `130`
