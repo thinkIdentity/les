@@ -395,3 +395,41 @@ func BenchmarkWalk(b *testing.B) {
 		}
 	}
 }
+
+// TestFSReadRate: content reads are paced to the cap on average (a fake
+// clock: nothing really sleeps), a burst goes through unpaced, and no cap
+// means no waiting.
+func TestFSReadRate(t *testing.T) {
+	root := tree(t, "big")
+	p := filepath.Join(root, "big")
+	if err := os.WriteFile(p, make([]byte, 10<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := func(rate int64) time.Duration {
+		f := NewFS(root, nil, nil, runtime.GOOS, coverage.New(false))
+		clock := time.Unix(0, 0)
+		var slept time.Duration
+		f.now = func() time.Time { return clock }
+		f.sleep = func(d time.Duration) { slept += d; clock = clock.Add(d) }
+		f.SetReadRate(rate)
+		r, err := f.Open(p, 20<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(io.Discard, r); err != nil {
+			t.Fatal(err)
+		}
+		r.Close()
+		return slept
+	}
+	// 10 MB at 1 MB/s takes 10 s, minus the 250 ms burst.
+	if got := read(1 << 20); got < 9600*time.Millisecond || got > 10*time.Second {
+		t.Errorf("10 MB at 1 MB/s waited %s, want about 9.75 s", got)
+	}
+	if got := read(0); got != 0 {
+		t.Errorf("no cap waited %s", got)
+	}
+	if got := read(DefaultReadRate); got > 0 {
+		t.Errorf("10 MB at the default 40 MB/s should fit the burst, waited %s", got)
+	}
+}

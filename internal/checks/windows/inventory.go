@@ -86,7 +86,6 @@ type inventory struct {
 		OwningProcess flexInt
 	}
 	Hotfix    []string
-	Vpn       []struct{ Name string }
 	Guest     *struct{ Enabled flexBool }
 	BitLocker *flexInt
 }

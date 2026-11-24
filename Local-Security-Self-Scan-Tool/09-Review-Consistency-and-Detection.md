@@ -175,23 +175,46 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 
 ## 3. Where each fix lands
 
-| Increment | Items to apply |
-|-----------|----------------|
-| Now (docs) | A7, and Q1–Q5 answered |
-| B0 | A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton) |
-| B1 | **Applied in v0.1.0 (2026-11-22):** A1, A2, A3 (code + 03 §5, 06 §2/§6), A6, A14, C2 (model field), D2 (model semantics: `RequiresAdmin` = no non-admin path), D4 (`EffortMin ≥ 1` in `CheckMeta.Validate`), D6 (`MaxEvidence`), C9 (`SanitizeLabel`). **Moved:** A8 (`mkhome` fake-home generator) → B4, where the walker first needs fake homes; A16 (admin recount) → B7/B8, once each check's methods are final |
-| B2 | **Applied in v0.2.1 (2026-11-23):** F1 (minimal per-OS environment), F4 (path arguments must be absolute and clean, never start with "-"), F5 (candidate path lists), B3 (`open` / `xdg-open` / `explorer.exe` allow-listed), Q6 priority part (`platform.LowerPriority`, `GOMAXPROCS 2`, memory limit, concurrency 1). F2 partly: PowerShell output as JSON, `schtasks /xml`, guest account by SID; the German-locale fixtures come with B8. **Found while building:** `capWriter` embedding `bytes.Buffer` let `io.Copy` bypass the output cap through `ReadFrom`; fixed and guarded by a test |
-| B3 | **Applied in v0.3.0 (2026-11-23):** A5 (CSP hash at render time), D3 (coverage confidence, low-coverage flag, partial-scan banner), D4 (already in `CheckMeta.Validate`), D5 (cap counts failed results), D6 (`MaxEvidence`), D7 (no score when nothing is scorable). A15: the report counts real checks, so the "84" wireframe number no longer matters. A12 **changed**: see A19. **Found while building:** bidi and zero-width characters pass through `html/template`; names are now shown with `[U+XXXX]` markers. Commands run while writing the report (`icacls` on Windows) happen after the coverage snapshot and are not listed in that report |
-| B4 | **Applied in B4a (2026-11-23):** E1 (`fswalk.FS`: scan folder + `CheckMeta.Reads`), E2 (`~/Library` allow-list; EPERM → `tcc_declined`), E3 (metadata seam for placeholders; real `FILE_ATTRIBUTE_OFFLINE` test on Windows), E4 (reparse-point folders not entered), E5 (done in B1), E6 (project `node_modules` skipped, global packages' `package.json` indexed), A8 (`mkhome`), C4 part (named categories indexed whatever their size). **Moved to B5** with the content reader: C4 chunked reading up to 32 MB, C5 (UTF-16), C6 (chunk overlap) |
-| B5 | **Applied in B5a (2026-11-24):** C1 (per-run HMAC fingerprint; `Result.Fingerprints` never serialised; mirror de-duplicates), C4 (streamed reads: 32 MB owned, 2 MB text, `truncated` recorded), C5 (UTF-16 with and without BOM), C6 (1 MB chunks, 8 KB overlap, each match once), C8 (prefix from the rule constant), C10 (High/Low confidence; Low only with `--thorough`), C11 (`secret_group`; checksum skips entropy), C12 (example allow-list as SHA-256 only), C14 (secret in a path masked), C15 (index APIs only, pooled buffers zeroed), C.2 (rules from gitleaks with attribution; per-rule positive/negative tests). **Found while building:** an entropy threshold of 4.0 rejected a real random 32-character key (3.97 bits), so thresholds are 3.0–3.5; the prefix identifies the type and entropy only rejects patterned placeholders. **Applied in B5b (2026-11-24):**
+One subsection per increment: what it applies from this review and what was found while building it.
+
+### Now (docs)
+
+A7, and Q1–Q5 answered
+
+### B0
+
+A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton)
+
+### B1
+
+**Applied in v0.1.0 (2026-11-22):** A1, A2, A3 (code + 03 §5, 06 §2/§6), A6, A14, C2 (model field), D2 (model semantics: `RequiresAdmin` = no non-admin path), D4 (`EffortMin ≥ 1` in `CheckMeta.Validate`), D6 (`MaxEvidence`), C9 (`SanitizeLabel`). **Moved:** A8 (`mkhome` fake-home generator) → B4, where the walker first needs fake homes; A16 (admin recount) → B7/B8, once each check's methods are final
+
+### B2
+
+**Applied in v0.2.1 (2026-11-23):** F1 (minimal per-OS environment), F4 (path arguments must be absolute and clean, never start with "-"), F5 (candidate path lists), B3 (`open` / `xdg-open` / `explorer.exe` allow-listed), Q6 priority part (`platform.LowerPriority`, `GOMAXPROCS 2`, memory limit, concurrency 1). F2 partly: PowerShell output as JSON, `schtasks /xml`, guest account by SID; the German-locale fixtures come with B8. **Found while building:** `capWriter` embedding `bytes.Buffer` let `io.Copy` bypass the output cap through `ReadFrom`; fixed and guarded by a test
+
+### B3
+
+**Applied in v0.3.0 (2026-11-23):** A5 (CSP hash at render time), D3 (coverage confidence, low-coverage flag, partial-scan banner), D4 (already in `CheckMeta.Validate`), D5 (cap counts failed results), D6 (`MaxEvidence`), D7 (no score when nothing is scorable). A15: the report counts real checks, so the "84" wireframe number no longer matters. A12 **changed**: see A19. **Found while building:** bidi and zero-width characters pass through `html/template`; names are now shown with `[U+XXXX]` markers. Commands run while writing the report (`icacls` on Windows) happen after the coverage snapshot and are not listed in that report
+
+### B4
+
+**Applied in B4a (2026-11-23):** E1 (`fswalk.FS`: scan folder + `CheckMeta.Reads`), E2 (`~/Library` allow-list; EPERM → `tcc_declined`), E3 (metadata seam for placeholders; real `FILE_ATTRIBUTE_OFFLINE` test on Windows), E4 (reparse-point folders not entered), E5 (done in B1), E6 (project `node_modules` skipped, global packages' `package.json` indexed), A8 (`mkhome`), C4 part (named categories indexed whatever their size). **Moved to B5** with the content reader: C4 chunked reading up to 32 MB, C5 (UTF-16), C6 (chunk overlap)
+
+### B5
+
+**Applied in B5a (2026-11-24):** C1 (per-run HMAC fingerprint; `Result.Fingerprints` never serialised; mirror de-duplicates), C4 (streamed reads: 32 MB owned, 2 MB text, `truncated` recorded), C5 (UTF-16 with and without BOM), C6 (1 MB chunks, 8 KB overlap, each match once), C8 (prefix from the rule constant), C10 (High/Low confidence; Low only with `--thorough`), C11 (`secret_group`; checksum skips entropy), C12 (example allow-list as SHA-256 only), C14 (secret in a path masked), C15 (index APIs only, pooled buffers zeroed), C.2 (rules from gitleaks with attribution; per-rule positive/negative tests). **Found while building:** an entropy threshold of 4.0 rejected a real random 32-character key (3.97 bits), so thresholds are 3.0–3.5; the prefix identifies the type and entropy only rejects patterned placeholders. **Applied in B5b (2026-11-24):**
 - A4 (mirror = distinct fingerprints across failed SEC results; SEC-01 has none). The breakdown is per check (`by_check`), not the per-rule categories A4 suggested.
 - C3 (each category has one owning check; SEC-15 is a `checks.View` with Info weight; AIA-07 and GIT-03 become views in B6).
 - C7 (structural detectors in package `secrets`, so values never reach check code).
 - C9 (fixed-vocabulary labels).
 - C13 (canary run with `--debug --verbose-coverage --json`, a forced panic, and URL, HTML, JS and UTF-16 forms).
 
-**Found by the canary test:** a secret in a file name leaked through the `--verbose-coverage` read list. `report.Build` now masks every path, command line and label (C14 at the output boundary). |
-| B6 | **Applied in B6a (2026-11-24):**
+**Found by the canary test:** a secret in a file name leaked through the `--verbose-coverage` read list. `report.Build` now masks every path, command line and label (C14 at the output boundary).
+
+### B6
+
+**Applied in B6a (2026-11-24):**
 - C.3: SUP-06 looks the `.pth` up in its site-packages `RECORD`s and compares the sha256. An unowned or modified file is a compromise indicator through the new `Result.Indicator`, so the check is not always one. Known names owned by a package are Info. `_virtualenv.pth` with exactly `import _virtualenv` is accepted, since virtualenv writes it outside any `RECORD`.
 - B1: taps are read from the Taps folders, and `brew` is listed in 02 as never run.
 
@@ -221,8 +244,11 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 - SUP-08: root-owned files in user site folders (needs file ownership).
 - AIA-03: Cursor auto-run (kept in Cursor's internal database).
 - GIT-04: files already tracked despite an ignore rule (needs the git index).
-- Git config includes beyond one level. |
-| B7 | **Applied in B7a (2026-11-24):**
+- Git config includes beyond one level.
+
+### B7
+
+**Applied in B7a (2026-11-24):**
 - B2: OS-08 on Linux reads `apt`/`dpkg`/`dnf.rpm`/`pacman` logs and never runs `dnf history`.
 - B4: OS-04 takes the newer of the two XProtect bundles, and `xprotect version` is only a label.
 - B10: OS-11 uses `sysadminctl` (stderr), falling back to the screensaver preferences.
@@ -242,8 +268,11 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
   - OS-09 failed because `/etc/os-release` is a symlink, which the scoped FS refuses. It now reads `/usr/lib/os-release`.
   - OS-08 now also reads rotated `.1` and `.1.gz` logs.
 
-**Found while building:** a folder that couldn't be read (as opposed to one that doesn't exist) gave a false Pass in PER-06 and NET-05. `oskit.Read` and `oskit.List` separate the two, and the doubt gates now fail any macOS or Linux check that answers Pass or Fail when nothing could be read. |
-| B8 | **Applied in B8a (2026-11-24):**
+**Found while building:** a folder that couldn't be read (as opposed to one that doesn't exist) gave a false Pass in PER-06 and NET-05. `oskit.Read` and `oskit.List` separate the two, and the doubt gates now fail any macOS or Linux check that answers Pass or Fail when nothing could be read.
+
+### B8
+
+**Applied in B8a (2026-11-24):**
 - A19: the registry is read through stdlib `syscall` and `advapi32` `RegEnumValueW` (`syscall.NewLazyDLL`), with no `x/sys` and no `reg.exe`; the binary still links only `net/url` and `net/netip`.
 - B7: OS-12 finds the guest account by SID `*-501`.
 - B9: OS-17 checks for `WindowsSandbox.exe`.
@@ -258,4 +287,13 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 **Found by the Windows CI smoke run:**
 - The registry reader answered all registry-based checks on its first real run.
 - The inventory script took 41 s on a cold CI VM, so it got its own 2-minute limit, and it now reports per-section timings that the smoke test logs.
-- Windows non-admin coverage is 24 of 25 (96%); OS-09 is Unknown on Windows Server by design. |
+- Windows non-admin coverage is 24 of 25 (96%); OS-09 is Unknown on Windows Server by design.
+
+### B9
+
+**Applied in B9a (2026-11-24):**
+- The content read-rate cap (README-Architecture §15.1) is implemented in `fswalk.FS`.
+- The Windows inventory is prewarmed during the walk. Measured on CI: 52 s in total, of which `Get-MpComputerStatus` took 32.5 s and `Get-VpnConnection` 6.5 s.
+- VPNs are read from `rasphone.pbk` instead of `Get-VpnConnection`.
+- The firewall stays in PowerShell: CI runs as an administrator, so it cannot prove a standard user can read `SharedAccess\Parameters\FirewallPolicy`.
+- Binary-size gate, `TestMemoryCeiling`, and `TestLoadKPIs` (the S1 harness).

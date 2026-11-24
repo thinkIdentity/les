@@ -102,9 +102,12 @@ func perNetCases(t *testing.T) []checktest.Case {
 		{Check: "NET-05", Name: "store empty", Want: model.Pass},
 		{Check: "NET-05", Name: "registry unreadable", RegErr: true, Want: model.Unknown},
 
-		{Check: "NET-06", Name: "work VPN", Cmds: invJSON(`{"Vpn":[{"Name":"Corp VPN"}]}`), Want: model.Pass, Then: want(1, "Corp VPN")},
-		{Check: "NET-06", Name: "none", Cmds: invJSON(`{"Vpn":[]}`), Want: model.NotApplicable},
-		{Check: "NET-06", Name: "PowerShell blocked", Cmds: psFails, Want: model.Unknown},
+		{Check: "NET-06", Name: "work VPN in the user phone book", Root: userRoot, Files: map[string]string{
+			userRoot + `\AppData\Roaming\Microsoft\Network\Connections\Pbk\rasphone.pbk`: "[Corp VPN]\r\nMEDIA=rastapi\r\nType=2\r\nVpnStrategy=7\r\n\r\n[Dial-up]\r\nType=1\r\n"},
+			Want: model.Pass, Then: want(1, "Corp VPN")},
+		{Check: "NET-06", Name: "all-users VPN (UTF-16)", Files: map[string]string{allUsersPbk: string(append([]byte{0xFF, 0xFE}, utf16le("[Site VPN]\r\nVpnStrategy=2\r\n")...))}, Want: model.Pass},
+		{Check: "NET-06", Name: "no VPN entries", Files: map[string]string{allUsersPbk: "[Modem]\r\nType=1\r\n"}, Want: model.NotApplicable},
+		{Check: "NET-06", Name: "phone books unreadable", FSErr: true, Want: model.Unknown},
 
 		{Check: "NET-07", Name: "open network joins automatically", Files: map[string]string{
 			wlanProfiles + `\{GUID}\a.xml`: file("wlan_open_auto.xml"), wlanProfiles + `\{GUID}\b.xml`: file("wlan_wpa2.xml"), wlanProfiles + `\{GUID}\c.xml`: file("wlan_open_manual.xml")},
@@ -134,4 +137,12 @@ func TestWindowsPersistenceNetworkBrowser(t *testing.T) {
 func TestWindowsAllFixturesComplete(t *testing.T) {
 	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network, model.Browser},
 		append(append(cases(t), perNetCases(t)...), brwCases(t)...), map[string][]model.Status{"NET-06": {model.Fail}})
+}
+
+func utf16le(s string) []byte {
+	var b []byte
+	for _, r := range s {
+		b = append(b, byte(r), byte(r>>8))
+	}
+	return b
 }
