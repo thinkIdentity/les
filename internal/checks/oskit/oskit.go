@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"strings"
 
@@ -64,6 +65,8 @@ func (o Out) Why(tool string) string {
 		return tool + " is not installed"
 	case o.Err != nil:
 		return tool + " could not be run (" + short(o.Err.Error()) + ")"
+	case o.Code != 0:
+		return fmt.Sprintf("%s exited with status %d", tool, o.Code)
 	}
 	return tool + " gave an answer LES does not recognise"
 }
@@ -150,6 +153,37 @@ func ReadSmall(e *env.Env, p string) ([]byte, bool) {
 		return nil, false
 	}
 	return b, true
+}
+
+// Read reads a small system file. It returns (nil, nil) when the file does
+// not exist, and an error when it could not be read for another reason
+// (permission, not declared in Meta.Reads): then a check must not conclude
+// "nothing found".
+func Read(e *env.Env, p string) ([]byte, error) {
+	if e.FS == nil {
+		return nil, errors.New("file access is not available")
+	}
+	b, err := e.FS.ReadFile(p, 4<<20)
+	switch {
+	case err == nil || b != nil:
+		return b, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	}
+	return nil, err
+}
+
+// List lists a system folder: (nil, nil) when it does not exist, an error
+// when it could not be listed for another reason.
+func List(e *env.Env, p string) ([]fs.DirEntry, error) {
+	if e.FS == nil {
+		return nil, errors.New("file access is not available")
+	}
+	l, err := e.FS.ReadDir(p)
+	if err != nil && errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return l, err
 }
 
 // Exists reports whether a system path exists (it must be declared in

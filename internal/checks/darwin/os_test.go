@@ -2,6 +2,7 @@ package darwin
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,7 +143,8 @@ func severity(want model.Severity) func(*testing.T, model.Result) {
 func TestDarwinOSChecks(t *testing.T) { checktest.Run(t, goos, cases(t)) }
 
 func TestDarwinOSFixturesComplete(t *testing.T) {
-	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline}, cases(t), nil)
+	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network}, append(cases(t), perNetCases(t)...),
+		map[string][]model.Status{"PER-09": {model.Fail}, "NET-06": {model.Fail}}) // inventories never fail
 }
 
 // TestDarwinDoubtIsNotFailure: when nothing can be read or run, no check
@@ -151,11 +153,19 @@ func TestDarwinDoubtIsNotFailure(t *testing.T) {
 	e := &env.Env{Facts: platform.Facts{OS: goos, OSVersion: "27.2"}, Clock: testutil.FixedClock{T: checktest.Now},
 		FS: testutil.SpyFS{Calls: &testutil.Calls{}}, Run: testutil.SpyRunner{Calls: &testutil.Calls{}}}
 	for _, c := range checks.For(goos) {
-		if c.Meta().Domain != model.OSBaseline || len(c.Meta().OS) > 1 {
+		if len(c.Meta().OS) > 1 { // every check of this OS package, all domains
 			continue
 		}
-		if r := c.Run(t.Context(), e); r.Status == model.Fail {
+		r := c.Run(t.Context(), e)
+		if r.Status == model.Fail {
 			t.Errorf("%s reported Fail when nothing could be read: %+v", c.Meta().ID, r.Evidence)
+		}
+		// Nor a Pass: "nothing found" from a scan that could not look is a false all-clear.
+		if r.Status == model.Pass && !slices.Contains(passWithoutReading, c.Meta().ID) {
+			t.Errorf("%s reported Pass when nothing could be read: %+v", c.Meta().ID, r.Evidence)
 		}
 	}
 }
+
+// passWithoutReading are checks that legitimately decide without reading files or running commands.
+var passWithoutReading = []string{"OS-09"} // decided from the OS version platform detection already read
