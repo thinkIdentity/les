@@ -203,7 +203,10 @@ coverage record.
 **Low impact by default.** After you agree, LES lowers its own priority
 (macOS: nice 19 and background QoS through `taskpolicy`; Linux: nice 19 and
 the idle disk class; Windows: background mode), uses at most 2 CPU threads,
-runs one system tool at a time and caps its memory. `--fast` turns this off.
+reads file contents at no more than about 40 MB/s, runs one system tool at a
+time and caps its memory. `--fast` turns this off. On Windows the one
+PowerShell inventory starts while the files are being walked, so its start-up
+time is hidden behind the walk.
 LES changes only its own priority, never system settings.
 
 ## Guarantees and how they are tested
@@ -226,6 +229,7 @@ Every pull request runs these on macOS, Linux and Windows; a failure blocks the 
 | No secret value appears in any output | `TestCanaryNoLeak`: 52 generated canaries in every kind of file, the environment, a file name and a panic message; the full scan with `--debug --verbose-coverage --json` must not show any of them in raw, base64, hex, URL, HTML, JS or UTF-16 form |
 | Each secret is counted once | `TestDevMessyMirror`, `TestMirrorCountsEachSecretOnce` (per-run keyed fingerprints that exist only in memory) |
 | LES's own source holds no secrets | `TestRepoHasNoSecrets`: every file in the repository is scanned on every test run |
+| Light on the machine | `TestFSReadRate` (content reads paced to the cap), `TestMemoryCeiling` (peak memory well under the 300 MB KPI), binary size ≤ 15 MB per target (`build.sh --all` fails otherwise) |
 | Clean architecture | `TestLayering`: imports point downwards; only designated packages may touch the OS |
 
 ## Develop
