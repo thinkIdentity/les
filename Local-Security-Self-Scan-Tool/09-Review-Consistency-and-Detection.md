@@ -232,5 +232,15 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 - A file-system error other than "does not exist" was read as "feature absent", which could have produced a false Fail ("no antivirus"). `oskit.Present` now separates absent from undetermined, and `Test*DoubtIsNotFailure` guards it.
 - `plutil -convert json` refuses plists with dates, so OS-08 parses the XML plist and converts binary plists with `plutil -convert xml1`.
 
-**B7b:** B8 (NET-07 macOS), B11 (NET-06 Linux) |
+**Applied in B7b (2026-11-24):**
+- B8: macOS NET-07 is admin-only.
+- B11: Linux NET-06 lists NetworkManager file names only.
+
+**Found by the first CI smoke run (real macOS 26 and Ubuntu 26.04 runners):**
+- macOS answered 16 of 16 OS checks, so the documented output formats held.
+- Ubuntu answered 13 of 16, below the 85% gate:
+  - OS-09 failed because `/etc/os-release` is a symlink, which the scoped FS refuses. It now reads `/usr/lib/os-release`.
+  - OS-08 now also reads rotated `.1` and `.1.gz` logs.
+
+**Found while building:** a folder that couldn't be read (as opposed to one that doesn't exist) gave a false Pass in PER-06 and NET-05. `oskit.Read` and `oskit.List` separate the two, and the doubt gates now fail any macOS or Linux check that answers Pass or Fail when nothing could be read. |
 | B8 | B5, B6, B7, B9, F3 |

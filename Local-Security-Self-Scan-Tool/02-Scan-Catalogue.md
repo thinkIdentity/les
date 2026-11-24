@@ -161,7 +161,7 @@ flowchart LR
 | PER-05 | Windows auto-start services in user-writable paths | Services registry | High | T1543.003 |
 | PER-06 | Linux user units, autostart, cron | `~/.config/systemd/user`, `~/.config/autostart`, `crontab -l`, `/etc/cron.*` | High | T1053.003 |
 | PER-07 | Shell rc tampering | `base64 -d \| sh`, `eval "$(curl`, `nohup python` in rc files | High | T1546.004 |
-| PER-08 | Executables in Downloads/Temp | Count and signature status | Low | — |
+| PER-08 | Executables in Downloads/Temp | Count of installers and programs (by extension, or execute bit on macOS/Linux) at the top of `~/Downloads`. **Deferred:** signature status and temp folders | Low | — |
 | PER-09 | System or kernel extensions | `systemextensionsctl list`; non-distro DKMS modules | Info | — |
 
 ## G. Local network exposure (NET-xx): read-only, no packets sent
@@ -172,9 +172,9 @@ flowchart LR
 | NET-02 | Outbound app firewall present | LuLu, Little Snitch, Portmaster, OpenSnitch; Windows outbound default-block | Medium |
 | NET-03 | Hosts file changes | Lines that are not defaults | Medium |
 | NET-04 | System proxy / PAC set | `scutil --proxy`; `ProxyServer` / `AutoConfigURL`; `*_proxy` environment variables | Medium |
-| NET-05 | User-added root CAs (TLS interception) | Login keychain trust settings; `Cert:\CurrentUser\Root` vs baseline; `/usr/local/share/ca-certificates` | High |
+| NET-05 | User-added root CAs (TLS interception) | Login keychain trust settings (user domain; the admin domain, often MDM, is deferred); `Cert:\CurrentUser\Root` vs baseline; `/usr/local/share/ca-certificates`, `/etc/pki/ca-trust/source/anchors` | High |
 | NET-06 | VPN profiles present (indicator of a path to work) | macOS `scutil --nc list`; Windows `Get-VpnConnection`; NetworkManager connections | Info |
-| NET-07 | Wi-Fi auto-join to open networks | macOS preferred networks; `netsh wlan show profiles` | Low |
+| NET-07 | Wi-Fi auto-join to open networks | macOS known-networks plist (root-only: admin-only check, 09 B8); `netsh wlan show profiles`. **Deferred on Linux:** NetworkManager connection files are root-only and their security type is not in the file name | Low |
 
 ## H. Browser and work bridge (BRW-xx)
 

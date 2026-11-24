@@ -7,8 +7,56 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B7 (v0.7.0) is delivered in three PRs: B7a OS baseline (this section), B7b persistence and
-local network, and B7c browser checks.
+B7 (v0.7.0) is delivered in three PRs: B7a OS baseline, B7b persistence and local network,
+and B7c browser checks.
+
+### Added (B7b: persistence and local network)
+- Persistence:
+  - macOS PER-01: LaunchAgents and LaunchDaemons (user and system). Flags a program in a
+    temporary or hidden folder, download-and-run, decode-and-run, a remote shell, or one
+    that is unsigned or ad-hoc signed (`codesign -dv`). A temporary folder or a
+    download-and-run makes it a compromise indicator.
+  - macOS PER-02: login items without an identified developer (`sfltool dumpbtm`,
+    admin-only, 09 D2).
+  - PER-09: macOS system extensions; Linux DKMS modules (inventory).
+  - Linux PER-06: systemd user units, autostart entries (disabled ones skipped), the user
+    crontab, `/etc/crontab` and `/etc/cron.d`.
+  - PER-07 (all OSes): shell start-up and PowerShell profile tampering, through the
+    UTF-16-aware streaming scanner; the evidence never carries the command text.
+  - PER-08 (all OSes): programs and installers left in `~/Downloads`.
+- Local network (no packets sent):
+  - NET-01: services on all interfaces. macOS `lsof`, skipping AirPlay and Handoff;
+    Linux `/proc/net/tcp{,6}`. Database, notebook and dev-server ports are High.
+  - NET-02: outbound firewall.
+  - NET-03: hosts-file redirects. Blocking lists and private-network names pass; a
+    package registry, code host, OS update or sign-in domain sent elsewhere is High.
+  - NET-04: system and environment proxies. Only host names are shown, never a
+    `user:password`.
+  - NET-05: added root certificates.
+  - NET-06: VPN profiles.
+  - macOS NET-07: open Wi-Fi networks set to auto-join (admin-only, 09 B8).
+- `oskit`: persistence heuristics (`Suspicious`, shared by PER-01/06/07), `URLHost`, the
+  hosts and proxy classifiers, and `Read` / `List` / `Present`, which separate "absent"
+  from "could not tell".
+- Allow-list: `gsettings get org.gnome.system.proxy mode`.
+- Fixtures for every new check on both OSes. The harness gained a home folder,
+  environment variables and an always-failing file system.
+
+### Fixed (B7b, found by the first CI smoke run on real macOS 26 and Ubuntu 26.04)
+- Ubuntu answered 13 of 16 OS checks (81%, below the 85% gate). `/etc/os-release` is a
+  symlink there, which the scoped FS refuses by design, so OS-09 now reads
+  `/usr/lib/os-release`. OS-08 also reads rotated `.1` and `.1.gz` package logs. macOS
+  answered all 16, confirming the documented output formats.
+- An Unknown from a tool that exits non-zero now says "exited with status N".
+- PER-01 skipped the signature check for every program when the tests ran on Windows:
+  `filepath.IsAbs("/tmp/x")` is false there. macOS paths from plists now use slash rules
+  (`path`). New gate `TestUnixPathsUseSlashRules` stops `filepath`'s host-dependent path
+  functions from being used in the macOS and Linux check packages; reintroducing the bug
+  confirmed the gate fails.
+- A folder that couldn't be read made PER-06 and NET-05 report Pass. That is a false
+  all-clear, now Unknown or Partial. The doubt gates fail any macOS or Linux check that
+  answers Pass or Fail when nothing could be read; the one exception is macOS OS-09, which
+  uses the already detected OS version.
 
 ### Added (B7a: macOS and Linux OS baseline)
 - `internal/checks/darwin` and `internal/checks/linux`: OS-01…18 as listed for each OS in

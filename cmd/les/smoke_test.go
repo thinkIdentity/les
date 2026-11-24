@@ -15,25 +15,25 @@ import (
 )
 
 // TestSmokeOSChecks is the B7 integration smoke test on a real machine: the
-// OS checks run with the real runner against the real system, finish, never
+// OS, persistence and network checks run with the real runner against the real system, finish, never
 // panic or hit an internal error, and every Unknown says why. It runs only
 // with LES_SMOKE=1, which CI sets on its disposable macOS, Ubuntu and
 // Windows runners; a developer's `go test` never runs it (real-machine scans
-// are the maintainer's, CLAUDE.md §1). It reads no home folder: only the OS
-// domain runs, against an empty scan folder.
+// are the maintainer's, CLAUDE.md §1). It reads no home folder: the scan
+// folder is empty, so home-based checks are Unknown or Not applicable.
 func TestSmokeOSChecks(t *testing.T) {
 	if os.Getenv("LES_SMOKE") != "1" {
 		t.Skip("set LES_SMOKE=1 to run the OS checks against this machine (CI only)")
 	}
-	plan := scope.Plan{Fast: true, Root: t.TempDir(), Domains: []model.Domain{model.OSBaseline}, Budget: time.Minute}
+	plan := scope.Plan{Fast: true, Root: t.TempDir(), Domains: []model.Domain{model.OSBaseline, model.Persistence, model.Network}, Budget: time.Minute}
 	e, err := newEnv(context.Background(), plan, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: e.Facts.OS, Domains: plan.Domains, Workers: 2})
-	want := 10 // macOS and Linux have their OS baseline (B7); Windows gets it in B8
+	want := 20 // macOS and Linux: OS baseline, persistence, network (B7); Windows gets its own in B8
 	if runtime.GOOS == "windows" {
-		want = 1
+		want = 3 // OS-00 and the cross-platform PER-07, PER-08
 	}
 	if len(outs) < want {
 		t.Fatalf("only %d OS checks ran", len(outs))
@@ -55,7 +55,7 @@ func TestSmokeOSChecks(t *testing.T) {
 		}
 		t.Logf("%-6s %-14s %s%s", o.Meta.ID, r.Status, r.Reason, label)
 	}
-	t.Logf("%s %s: %d of %d OS checks answered without admin rights (%.0f%%)", e.Facts.OSName, e.Facts.OSVersion, known, len(outs), 100*float64(known)/float64(len(outs)))
+	t.Logf("%s %s: %d of %d checks answered without admin rights (%.0f%%)", e.Facts.OSName, e.Facts.OSVersion, known, len(outs), 100*float64(known)/float64(len(outs)))
 	for _, c := range e.Cov.Manifest().Commands {
 		if c.Error == "not_allowed" {
 			t.Errorf("a check tried a command that is not allow-listed: %s", c.ID)
