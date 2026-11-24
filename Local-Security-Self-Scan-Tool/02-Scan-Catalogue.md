@@ -117,7 +117,7 @@ flowchart LR
 | SUP-05 | npm `save-exact=true` | npmrc | Low | — |
 | SUP-06 | **Executable `.pth` files** (lines starting with `import`) in any `site-packages` | Find Python installs (pyenv, conda, venvs under home, system, Homebrew); list each `.pth` with an executable line and its owning package (from `RECORD`) | **High** | T1195.001, tab 10 incident |
 | SUP-07 | `sitecustomize.py` / `usercustomize.py` present | Same paths | Medium | T1546 |
-| SUP-08 | Packages installed into system Python with sudo | Root-owned files in user-writable site dirs; packages in system `site-packages` | Medium | tab 10 |
+| SUP-08 | Packages installed into system Python with sudo | Packages (`*.dist-info`, `*.egg-info`) in the folders `sudo pip` writes to: Linux `/usr/local/lib/python3.*/{site,dist}-packages`, macOS `/Library/Python/3.*/site-packages`. (Root-owned files in user site dirs need file ownership, which checks can't read; deferred) | Medium | tab 10 |
 | SUP-09 | Global npm packages inventory | List the global `node_modules` folder; no `npm` command run | Info | — |
 | SUP-10 | Projects without lockfiles | `package.json` without a lock; `pyproject.toml` / `requirements.txt` without a lock | Medium | tab 10 §3 |
 | SUP-11 | Requirements without `--hash` | Parse `requirements*.txt` | Low | — |
@@ -211,4 +211,4 @@ Non-admin coverage is 83 of 85 checks (98%), which is above the 85% KPI. The two
 
 ## Commands that are deliberately never run
 
-`softwareupdate -l`, `brew update/outdated`, `npm outdated/audit`, `pip list --outdated`, `pip-audit`, `winget upgrade`, `apt update`, `gh auth status`, `aws sts get-caller-identity`, `trufflehog` with verification. **All of these contact the network**, so running any of them would break constraint C1.
+`softwareupdate -l`, `brew` in any form (even `brew --repository` can auto-update; SUP-14 reads the Taps folders instead), `npm`, `pip` and `uv` themselves (SUP-01…16 read their config files and folders), `npm outdated/audit`, `pip list --outdated`, `pip-audit`, `winget upgrade`, `apt update`, `gh auth status`, `aws sts get-caller-identity`, `trufflehog` with verification. **All of these contact the network**, so running any of them would break constraint C1.

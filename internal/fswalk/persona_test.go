@@ -47,6 +47,9 @@ func TestWalkPersonas(t *testing.T) {
 					t.Errorf("counts = %v", ix.Counts())
 				}
 			}
+			if sp := rels(ix.Files(CatSitePackages)); persona != "clean" && !slices.Equal(sp, []string{".venvs/tool/lib/python3.12/site-packages"}) {
+				t.Errorf("site-packages = %q", sp)
+			}
 			pth := rels(ix.Files(CatPth))
 			if persona == "compromised" && !slices.Contains(pth, ".venvs/tool/lib/python3.12/site-packages/zz_helper.pth") {
 				t.Errorf("compromised: .pth = %q", pth)

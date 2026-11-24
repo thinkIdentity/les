@@ -309,6 +309,16 @@ type Result struct {
 	// They are keyed HMACs that only mean something inside this process and
 	// are never exported: no JSON, no report, no log.
 	Fingerprints []Fingerprint `json:"-"`
+	// Indicator marks this failed result as a compromise signal even when
+	// the check is not always one: SUP-06 is a signal only for an unowned or
+	// modified .pth file (09 C.3).
+	Indicator bool `json:"indicator,omitempty"`
+}
+
+// IsIndicator reports whether a failed result is a compromise signal: the
+// check always is one (CheckMeta.Indicator), or this result says so.
+func (r Result) IsIndicator(m CheckMeta) bool {
+	return r.Status == Fail && (m.Indicator || r.Indicator)
 }
 
 // Fingerprint identifies one secret within a single run: the first 16 bytes

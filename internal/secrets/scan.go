@@ -19,6 +19,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -333,10 +334,26 @@ func Entropy(b []byte) float64 {
 // secrets. Checked case-insensitively against the secret group.
 var placeholderWords = []string{"example", "xxxxxxxx", "********", "changeme", "placeholder", "your_", "your-", "<", ">", "${", "{{", "%("}
 
+// placeholderForms holds each word in lower, UPPER and Title case. Real
+// placeholders are written that way ("your_key", "YOUR_API_KEY",
+// "EXAMPLE"); matching every mixed case would also hit random tokens
+// ("yOuR_" turns up about once in 400,000 random 95-character keys), and
+// short words count only where a word starts (atWordStart).
+var placeholderForms = func() [][][]byte {
+	out := make([][][]byte, len(placeholderWords))
+	for i, w := range placeholderWords {
+		out[i] = [][]byte{[]byte(w), []byte(strings.ToUpper(w)), []byte(strings.ToUpper(w[:1]) + w[1:])}
+	}
+	return out
+}()
+
 func placeholderLike(secret []byte) bool {
-	for _, w := range placeholderWords {
-		if containsFold(secret, w) {
-			return true
+	for i, forms := range placeholderForms {
+		short := len(placeholderWords[i]) < 7 && isAlnum(placeholderWords[i][0])
+		for _, w := range forms {
+			if short && atWordStart(secret, w) || !short && bytes.Contains(secret, w) {
+				return true
+			}
 		}
 	}
 	// One repeated character ("aaaaaaaa…") is a mask, not a secret.
@@ -351,6 +368,26 @@ var knownExamples = map[[32]byte]bool{}
 
 func knownExample(secret []byte) bool {
 	return len(knownExamples) > 0 && knownExamples[sha256.Sum256(secret)]
+}
+
+// atWordStart reports whether w occurs in b at the start or right after a
+// non-alphanumeric byte: "your-key", "sk-proj-YOUR_KEY", not "…kYour_…"
+// inside a random token.
+func atWordStart(b, w []byte) bool {
+	for i := 0; ; {
+		j := bytes.Index(b[i:], w)
+		if j < 0 {
+			return false
+		}
+		if k := i + j; k == 0 || !isAlnum(b[k-1]) {
+			return true
+		}
+		i += j + 1
+	}
+}
+
+func isAlnum(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // sniffEncoding returns how many leading bytes to skip (a BOM) and the
