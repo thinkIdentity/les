@@ -33,7 +33,7 @@ type Rule struct {
 	Fold        bool              // keywords match case-insensitively
 	Pattern     string            // RE2 regular expression
 	SecretGroup int               // capture group holding the secret part; entropy and fingerprint use it (09 C11)
-	MinEntropy  float64           // Shannon bits per byte the secret group needs; 0 = no test. Kept low (3.0–3.5): a random 32-character token can score under 4, and the prefix already identifies the type; the test only rejects patterned placeholders
+	MinEntropy  float64           // Shannon bits per byte the secret group needs; 0 = no test. Kept low (2.5–3.5): short or small-alphabet bodies (16 base32, 32 hex) score low even when random (TestRuleRecallOnRandomSamples), and the prefix already identifies the type; the test only rejects patterned placeholders
 	Checksum    func([]byte) bool // optional: a valid checksum confirms the match and skips the entropy test
 	Confidence  Confidence
 	Severity    model.Severity // severity of a finding of this type
@@ -52,9 +52,9 @@ const (
 var rules = []*Rule{
 	// Cloud providers.
 	{ID: "aws_access_key_long_term", Title: "AWS long-term access key ID", Prefix: "AKIA", Keywords: []string{"AKIA"},
-		Pattern: `\bAKIA([A-Z2-7]{16})\b`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.Critical},
+		Pattern: `\bAKIA([A-Z2-7]{16})\b`, SecretGroup: 1, MinEntropy: 2.0, Confidence: High, Severity: model.Critical},
 	{ID: "aws_access_key_session", Title: "AWS temporary (session) access key ID", Prefix: "ASIA", Keywords: []string{"ASIA"},
-		Pattern: `\bASIA([A-Z2-7]{16})\b`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.High},
+		Pattern: `\bASIA([A-Z2-7]{16})\b`, SecretGroup: 1, MinEntropy: 2.0, Confidence: High, Severity: model.High},
 	{ID: "aws_secret_access_key", Title: "AWS secret access key", Keywords: []string{"secret_access_key", "secretaccesskey"}, Fold: true,
 		Pattern: `(?i)aws_?secret_?access_?key["']?\s*[:=]\s*["']?([A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+]|$)`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.Critical},
 	{ID: "gcp_service_account_key", Title: "Google Cloud service-account key", Keywords: []string{"private_key_id"},
@@ -84,7 +84,7 @@ var rules = []*Rule{
 	{ID: "github_pat_fine_grained", Title: "GitHub fine-grained personal access token", Prefix: "github_pat_", Keywords: []string{"github_pat_"},
 		Pattern: `\bgithub_pat_(` + alnum + `{22}_` + alnum + `{59})\b`, SecretGroup: 1, MinEntropy: 3.5, Confidence: High, Severity: model.High},
 	{ID: "gitlab_pat", Title: "GitLab personal access token", Prefix: "glpat-", Keywords: []string{"glpat-"},
-		Pattern: `\bglpat-(` + b64url + `{20,64})`, SecretGroup: 1, MinEntropy: 3.5, Confidence: High, Severity: model.High},
+		Pattern: `\bglpat-(` + b64url + `{20,64})`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.High},
 	{ID: "atlassian_api_token", Title: "Atlassian API token", Prefix: "ATATT3", Keywords: []string{"ATATT3"},
 		Pattern: `\bATATT3([0-9A-Za-z_=-]{186})`, SecretGroup: 1, MinEntropy: 3.5, Confidence: High, Severity: model.High},
 	{ID: "linear_api_key", Title: "Linear API key", Prefix: "lin_api_", Keywords: []string{"lin_api_"},
@@ -102,7 +102,7 @@ var rules = []*Rule{
 	{ID: "slack_bot_token", Title: "Slack bot token", Prefix: "xoxb-", Keywords: []string{"xoxb-"},
 		Pattern: `\bxoxb-([0-9]{10,13}-[0-9]{10,13}-` + alnum + `{24,34})\b`, SecretGroup: 1, MinEntropy: 3.5, Confidence: High, Severity: model.High},
 	{ID: "slack_user_token", Title: "Slack user token", Prefix: "xoxp-", Keywords: []string{"xoxp-"},
-		Pattern: `\bxoxp-([0-9]{10,13}-[0-9]{10,13}-[0-9]{10,13}-[0-9a-f]{32})\b`, SecretGroup: 1, MinEntropy: 3.5, Confidence: High, Severity: model.High},
+		Pattern: `\bxoxp-([0-9]{10,13}-[0-9]{10,13}-[0-9]{10,13}-[0-9a-f]{32})\b`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.High},
 	{ID: "slack_app_token", Title: "Slack app-level token", Prefix: "xapp-", Keywords: []string{"xapp-"},
 		Pattern: `\bxapp-([0-9]-[A-Z0-9]{9,11}-[0-9]{10,13}-[0-9a-f]{64})\b`, SecretGroup: 1, MinEntropy: 3.5, Confidence: High, Severity: model.High},
 	{ID: "slack_webhook", Title: "Slack incoming webhook URL", Prefix: "https://hooks.slack.com/services/", Keywords: []string{"hooks.slack.com/services/"},
@@ -122,7 +122,7 @@ var rules = []*Rule{
 	{ID: "square_oauth_secret", Title: "Square OAuth secret", Prefix: "sq0csp-", Keywords: []string{"sq0csp-"},
 		Pattern: `\bsq0csp-(` + b64url + `{43})`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.High},
 	{ID: "shopify_access_token", Title: "Shopify access token", Prefix: "shpat_", Keywords: []string{"shpat_"},
-		Pattern: `\bshpat_([0-9a-fA-F]{32})\b`, SecretGroup: 1, MinEntropy: 3.0, Confidence: High, Severity: model.High},
+		Pattern: `\bshpat_([0-9a-fA-F]{32})\b`, SecretGroup: 1, MinEntropy: 2.5, Confidence: High, Severity: model.High},
 
 	// AI services (SEC-15).
 	{ID: "openai_project_key", Title: "OpenAI project API key", Prefix: "sk-proj-", Keywords: []string{"sk-proj-"},
@@ -154,11 +154,11 @@ var rules = []*Rule{
 
 	// Low confidence: only with --thorough (09 C10).
 	{ID: "twilio_api_key", Title: "Twilio API key SID", Prefix: "SK", Keywords: []string{"SK"},
-		Pattern: `\bSK([0-9a-f]{32})\b`, SecretGroup: 1, MinEntropy: 3.0, Confidence: Low, Severity: model.High},
+		Pattern: `\bSK([0-9a-f]{32})\b`, SecretGroup: 1, MinEntropy: 2.5, Confidence: Low, Severity: model.High},
 	{ID: "mailgun_api_key", Title: "Mailgun API key", Prefix: "key-", Keywords: []string{"key-"},
-		Pattern: `\bkey-([0-9a-f]{32})\b`, SecretGroup: 1, MinEntropy: 3.0, Confidence: Low, Severity: model.High},
+		Pattern: `\bkey-([0-9a-f]{32})\b`, SecretGroup: 1, MinEntropy: 2.5, Confidence: Low, Severity: model.High},
 	{ID: "jwt", Title: "JSON Web Token", Prefix: "eyJ", Keywords: []string{"eyJ"},
-		Pattern: `\b(eyJ` + b64url + `{10,}\.eyJ` + b64url + `{10,}\.` + b64url + `{10,})`, SecretGroup: 1, MinEntropy: 3.0, Confidence: Low, Severity: model.Medium},
+		Pattern: `\b(eyJ` + b64url + `{10,}\.eyJ` + b64url + `{10,}\.` + b64url + `{10,})`, SecretGroup: 1, MinEntropy: 3.5, Confidence: Low, Severity: model.Medium},
 	{ID: "url_credentials", Title: "Password in a URL", Keywords: []string{"://"},
 		Pattern: `\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@"']{1,64}:([^\s:/@"']{6,128})@`, SecretGroup: 1, MinEntropy: 2.5, Confidence: Low, Severity: model.High},
 	{ID: "generic_secret_assignment", Title: "Password or secret assigned in text", Keywords: []string{"pass", "pwd", "secret", "key", "token"}, Fold: true,

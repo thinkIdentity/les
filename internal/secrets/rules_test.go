@@ -425,3 +425,41 @@ func TestRuleSeverities(t *testing.T) {
 		}
 	}
 }
+
+// TestRuleRecallOnRandomSamples: a genuinely random token of every type is
+// always found. Entropy thresholds that are too high for short or
+// small-alphabet tokens (16 base32 characters, 32 hex) silently miss a
+// fraction of real keys; this sweep caught seven such rules.
+func TestRuleRecallOnRandomSamples(t *testing.T) {
+	n := 5000
+	if testing.Short() {
+		n = 500
+	}
+	s := thorough()
+	for _, r := range rules {
+		g := newGen(uint64(len(r.ID))*31 + 7)
+		miss := 0
+		for range n {
+			found := false
+			s.ScanBytes([]byte("v "+samples[r.ID](g)+" \n"), func(m Match) { found = found || m.RuleID == r.ID })
+			if !found {
+				miss++
+			}
+		}
+		if miss > 0 {
+			t.Errorf("%s missed %d of %d random samples (MinEntropy %.1f too high?)", r.ID, miss, n, r.MinEntropy)
+		}
+	}
+}
+
+func TestAtWordStart(t *testing.T) {
+	for s, want := range map[string]bool{"your-key": true, "x_YOUR_KEY": true, "k9Your_abc": false, "abcyour_": false, "": false, "a.your-b": true} {
+		got := false
+		for _, w := range [][]byte{[]byte("your-"), []byte("your_"), []byte("YOUR_"), []byte("Your_")} {
+			got = got || atWordStart([]byte(s), w)
+		}
+		if got != want {
+			t.Errorf("atWordStart(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

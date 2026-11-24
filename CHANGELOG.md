@@ -47,6 +47,18 @@ IDE, and B6c Git.
   `TestDevMessyAttackChain`: SUP-06 is pinned first as a compromise signal, and attack-chain
   steps 1–4 are filled.
 
+### Fixed (secret detection recall, found by a flaky canary test in CI)
+- About 1 in 250 real AWS key IDs, and smaller fractions of GitLab, Slack user, Shopify,
+  Twilio, Mailgun and JWT tokens, were silently missed. Their entropy thresholds were too
+  high for short or small-alphabet bodies (16 base32 characters, 32 hex). Thresholds are now
+  2.0–3.5. They still reject one- or two-symbol placeholders (`XXXX…`, `ABAB…`); varied
+  patterns score high whatever the threshold.
+- Placeholder words (`your_`, `example`…) are matched in lower, UPPER or Title case only,
+  and short ones only where a word starts. Before, a random token containing "yOuR_" was
+  dropped (about 1 in 400,000).
+- New test `TestRuleRecallOnRandomSamples`: 5,000 random tokens per rule must all be found.
+  Before release, 120,000 per rule were run with no miss.
+
 ## [0.5.0] - B5: secrets engine and SEC checks
 
 B5 was delivered in two PRs: B5a (secrets engine) and B5b (SEC checks).
