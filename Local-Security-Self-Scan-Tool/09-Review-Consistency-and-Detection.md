@@ -243,4 +243,12 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
   - OS-08 now also reads rotated `.1` and `.1.gz` logs.
 
 **Found while building:** a folder that couldn't be read (as opposed to one that doesn't exist) gave a false Pass in PER-06 and NET-05. `oskit.Read` and `oskit.List` separate the two, and the doubt gates now fail any macOS or Linux check that answers Pass or Fail when nothing could be read. |
-| B8 | B5, B6, B7, B9, F3 |
+| B8 | **Applied in B8a (2026-11-24):**
+- A19: the registry is read through stdlib `syscall` and `advapi32` `RegEnumValueW` (`syscall.NewLazyDLL`), with no `x/sys` and no `reg.exe`; the binary still links only `net/url` and `net/netip`.
+- B7: OS-12 finds the guest account by SID `*-501`.
+- B9: OS-17 checks for `WindowsSandbox.exe`.
+- F2: everything is parsed from JSON, registry values, SIDs or hex values; German `whoami` and `powercfg` fixtures.
+- F3: one inventory PowerShell script per scan, shared through `oskit.RunShared`.
+- The registry is scoped like files: `CheckMeta.Registry` key prefixes, enforced in tests as well.
+
+**B8b:** B5 (PER-08 signatures), B6 (NET-05 root store from the registry) |

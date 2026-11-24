@@ -7,6 +7,63 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+B8 (v0.8.0) is delivered in two PRs: B8a registry and Windows OS baseline (this section), and
+B8b Windows persistence, network and browser.
+
+### Added (B8a: Windows registry and OS baseline)
+- `platform.Registry`: read-only registry access with no `x/sys`, which links `net`
+  (09 A19), and no `reg.exe`, whose output is localised. It uses stdlib `syscall`
+  `RegOpenKeyEx` / `RegQueryValueEx` / `RegEnumKeyEx` and `advapi32` `RegEnumValueW` through
+  `syscall.NewLazyDLL`, with `KEY_READ` and the 64-bit view.
+  - It is scoped like files: only key prefixes the selected checks declare in
+    `CheckMeta.Registry` are readable.
+  - Every read is counted in coverage (`registry_reads`; listed with `--verbose-coverage`).
+  - A Windows-only test reads well-known keys on the CI runner.
+- `internal/checks/windows`: OS-01…18.
+  - Encryption and antivirus: BitLocker / Device Encryption through the Shell property
+    (suspended counts as off); Defender, or another antivirus via Security Center when
+    Defender is passive.
+  - Firewall: all three profiles, and default inbound.
+  - System protection: SmartScreen / Smart App Control, Secure Boot, memory integrity.
+  - Updates: Windows Update policy and services, days since the last update.
+  - Support status per build and edition: Home/Pro 24 months, Enterprise/Education 36;
+    Windows Server is Unknown.
+  - Accounts and access: administrator by SID S-1-5-32-544, never by group name; screen
+    lock (policy, locking screen saver, or sleep via `powercfg` hex values); guest by
+    SID …-501.
+  - Remote access and sharing: OpenSSH Server, Remote Desktop / Remote Assistance, shared
+    folders (built-in `$` shares ignored).
+  - Controlled folder access, Windows Sandbox.
+- One PowerShell inventory script per scan (09 F3). It is a constant, with each cmdlet in
+  its own `try`, culture-invariant dates and JSON output (09 F2). `oskit.RunShared` runs it
+  once for all checks. It replaces seven per-cmdlet allow-list entries.
+  `TestPowerShellArgsFixed`: exactly one PowerShell command, no variable arguments, no
+  state-changing or downloading cmdlets.
+- Allow-list: `powercfg /q SCHEME_CURRENT SUB_SLEEP STANDBYIDLE`.
+- Fixtures: 72 cases through the fake runner and a fake registry. The fake registry is
+  scoped like the real one, so reading an undeclared key fails a test. They include
+  English and German `whoami` and `powercfg` output, a third-party antivirus, values as
+  strings, and Windows Server. A doubt gate requires that no Windows check passes or fails
+  when nothing can be read. Mutations of the SID match and of a key declaration were
+  caught. The CI smoke test runs the Windows OS checks on the Windows runner.
+
+### Fixed (B8a)
+- The test helper `testutil.MapFS` normalised lookups with `filepath.ToSlash`, which
+  converts only on Windows, and never normalised its stored keys. A fixture path
+  `C:\Windows\…` therefore matched on macOS and Linux but not on the Windows runner (OS-17).
+  `\` and `/` are now both separators on every OS; covered by `TestMapFSSeparators`.
+- **Found by the Windows CI smoke run:** the inventory script hit the runner's 10 s command
+  limit on a cold CI VM, where it loads the Defender, firewall and network modules and runs
+  the WMI hotfix query. All 7 checks that read it were Unknown (17 of 25 answered, 68%).
+  Commands can now declare their own limit (`Spec.Timeout`): the inventory gets 2 minutes,
+  every other command keeps 10 s. Checks that read it get a 3-minute deadline, so the engine
+  does not abandon them at its 15 s default (`TestRunnerSpecTimeout`,
+  `TestInventoryChecksWaitLongEnough`). The smoke test logs any command slower than 2 s, so
+  the real cost is visible on every CI run. The registry-based checks all answered on that
+  run, the first execution of the stdlib registry reader on real Windows.
+
+## [0.7.0] - B7: macOS and Linux OS, persistence, network and browser checks
+
 B7 (v0.7.0) was delivered in three PRs: B7a OS baseline, B7b persistence and local network,
 and B7c browser checks. Exit gate (non-admin coverage ≥ 85%): the CI smoke run on real
 runners answered 26 of 28 macOS checks (93%) and 24 of 26 Ubuntu checks (92%) without admin
@@ -126,6 +183,8 @@ rights.
   reported as a Fail. Such errors now give Unknown (`oskit.Present`).
 - `TestConsentNothingReadBeforeAccept` asserted no system call at all after consent. It now
   asserts the real guarantee (G3): zero calls before the environment is built after "y".
+
+## [0.6.0] - B6: supply-chain, AI-agent / IDE and Git checks
 
 B6 (v0.6.0) was delivered in three PRs: B6a supply chain, B6b AI agents and IDE, and B6c Git.
 

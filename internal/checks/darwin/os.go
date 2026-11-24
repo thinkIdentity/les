@@ -293,21 +293,7 @@ func os08(ctx context.Context, e *env.Env) model.Result {
 	if last.IsZero() {
 		return oskit.Unknown("OS-08", "no macOS update found in the install history")
 	}
-	return updateAge("OS-08", e.Clock.Now(), last, name)
-}
-
-// updateAge rates the days since the last OS update (02 OS-08): over 30
-// High, over 14 Medium.
-func updateAge(id string, now, last time.Time, what string) model.Result {
-	days := int(now.Sub(last).Hours() / 24)
-	label := fmt.Sprintf("last update %d days ago (%s)", days, what)
-	switch {
-	case days > 30:
-		return oskit.Fail(id, model.High, "os_update_old", label)
-	case days > 14:
-		return oskit.Fail(id, model.Medium, "os_update_old", label)
-	}
-	return oskit.Pass(id, label)
+	return oskit.UpdateAge("OS-08", e.Clock.Now(), last, name)
 }
 
 func os09(_ context.Context, e *env.Env) model.Result {

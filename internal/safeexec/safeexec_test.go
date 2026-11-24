@@ -437,3 +437,21 @@ func TestCapWriter(t *testing.T) {
 		t.Error("full writer should keep failing")
 	}
 }
+
+// TestRunnerSpecTimeout: a command's own limit (Spec.Timeout) wins over the
+// runner's default, in both directions.
+func TestRunnerSpecTimeout(t *testing.T) {
+	short := helperSpec(t, "t.sleep", "sleep")
+	short.Timeout = 200 * time.Millisecond
+	r, _ := newRunner(t, Options{Timeout: time.Minute}, short)
+	start := time.Now()
+	if _, err := r.Run(context.Background(), "t.sleep"); !errors.Is(err, ErrTimeout) || !strings.Contains(err.Error(), "200ms") {
+		t.Fatalf("err = %v, want a timeout after the spec's 200ms", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %s: the runner default was used", d)
+	}
+	if sp := windowsTable(`C:\Windows`); !slices.ContainsFunc(sp, func(s Spec) bool { return s.ID == WindowsInventory && s.Timeout == InventoryTimeout }) {
+		t.Error("the inventory script must have its own, longer limit")
+	}
+}

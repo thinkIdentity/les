@@ -240,6 +240,7 @@ type CheckMeta struct {
 	Indicator     bool              // compromise signal, pinned first in Top 10
 	Commands      []string          // safeexec command IDs used (checked against the allow-list)
 	Reads         []string          // fixed system paths read outside the scan roots (09 E1)
+	Registry      []string          // Windows registry key prefixes read ("HKLM\SOFTWARE\…"); nothing else is readable
 	// Timeout overrides the engine's per-check deadline for checks that read
 	// many files (the secret scans). Zero means the engine default.
 	Timeout time.Duration

@@ -31,9 +31,9 @@ func TestSmokeOSChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: e.Facts.OS, Domains: plan.Domains, Workers: 2})
-	want := 22 // macOS and Linux: OS baseline, persistence, network, browser (B7); Windows gets its own in B8
+	want := 22 // macOS and Linux: OS baseline, persistence, network, browser (B7)
 	if runtime.GOOS == "windows" {
-		want = 7 // OS-00 and the cross-platform PER-07, PER-08, BRW-01, -02, -04, -05
+		want = 20 // OS-00, the Windows OS baseline (B8a), PER-07, PER-08, BRW-01, -02, -04, -05
 	}
 	if len(outs) < want {
 		t.Fatalf("only %d OS checks ran", len(outs))
@@ -57,6 +57,9 @@ func TestSmokeOSChecks(t *testing.T) {
 	}
 	t.Logf("%s %s: %d of %d checks answered without admin rights (%.0f%%)", e.Facts.OSName, e.Facts.OSVersion, known, len(outs), 100*float64(known)/float64(len(outs)))
 	for _, c := range e.Cov.Manifest().Commands {
+		if c.Ms > 2000 {
+			t.Logf("slow command: %s took %d ms (exit %d %s)", c.ID, c.Ms, c.Exit, c.Error)
+		}
 		if c.Error == "not_allowed" {
 			t.Errorf("a check tried a command that is not allow-listed: %s", c.ID)
 		}
