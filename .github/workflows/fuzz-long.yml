@@ -1,0 +1,64 @@
+# Long fuzzing before a release (07 §4 B9: fuzzers 1 h each). Started by hand,
+# not on a schedule: the repository is private, and one run costs about
+# 8 runner-hours (8 targets in parallel). Start it with:
+#   gh workflow run fuzz-long --ref <branch> [-f fuzztime=1h]
+# Actions are pinned to the same SHAs as ci.yml (approved 2026-11-22).
+name: fuzz-long
+
+on:
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: "time per fuzz target (Go duration, for example 1h or 10m)"
+        default: "1h"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  GOFLAGS: -mod=readonly
+  CGO_ENABLED: "0"
+
+jobs:
+  fuzz:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: FuzzINI, pkg: ./internal/parsers/ }
+          - { target: FuzzSSHHeader, pkg: ./internal/parsers/ }
+          - { target: FuzzJSONC, pkg: ./internal/parsers/ }
+          - { target: FuzzPth, pkg: ./internal/parsers/ }
+          - { target: FuzzDotenv, pkg: ./internal/parsers/ }
+          - { target: FuzzYAMLSubset, pkg: ./internal/parsers/ }
+          - { target: FuzzPlistXML, pkg: ./internal/parsers/ }
+          - { target: FuzzMatcher, pkg: ./internal/secrets/ }
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: fuzz ${{ matrix.target }} for ${{ inputs.fuzztime }}
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PKG: ${{ matrix.pkg }}
+          FUZZTIME: ${{ inputs.fuzztime }}
+        run: go test -run '^$' -fuzz "^${TARGET}\$" -fuzztime "$FUZZTIME" "$PKG"
+      - name: print the failing input (add it to testdata/fuzz to keep it as a regression test)
+        if: failure()
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PKG: ${{ matrix.pkg }}
+        run: |
+          dir="${PKG}testdata/fuzz/${TARGET}"
+          find "$dir" -type f -newer go.mod -print -exec cat {} \; 2>/dev/null || echo "no new input under $dir"

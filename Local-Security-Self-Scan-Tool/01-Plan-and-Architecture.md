@@ -24,7 +24,7 @@
 | # | Constraint | How it is enforced in design | How it is verified |
 |---|-----------|------------------------------|--------------------|
 | C1 | Publish nothing externally | No `net`, `net/http` or `crypto/tls` anywhere in the dependency graph | CI gate: `go list -deps ./...` must not contain those packages. `net/url` is allowed because `html/template` uses it for parsing only |
-| C2 | Download nothing | No updater and no remote rule feeds. Rules are compiled into the binary | Binary runs inside `unshare -n` on Linux, Windows Sandbox with networking off, and macOS with LuLu blocking everything; results must be identical to a normal run |
+| C2 | Download nothing | No updater and no remote rule feeds. Rules are compiled into the binary | Binary runs in a network namespace on Linux, under `sandbox-exec` denying all IP traffic on macOS, and behind Windows Firewall block rules on Windows (07 B9); results must be identical to a normal run |
 | C3 | Install nothing | Single binary; no installer, service, daemon, registry change or LaunchAgent | Diff the file system and registry before and after the run in the test VM |
 | C4 | User must consent | Consent screen lists the categories and paths; the default answer is **No**; `--yes` is for scripted use only | Unit and end-to-end tests: no file is read before consent |
 | C5 | Report stays local and cannot phone home | HTML uses only inline CSS and JS; CSP `default-src 'none'`; no external fonts, images or scripts; file mode 0600 | A headless browser in CI loads the report with networking disabled and confirms 0 requests |

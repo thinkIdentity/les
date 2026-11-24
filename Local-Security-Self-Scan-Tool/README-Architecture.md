@@ -28,7 +28,7 @@
 
 | # | Guarantee | Mechanism | Verified by |
 |---|-----------|-----------|-------------|
-| G1 | No network I/O | No networking packages are linked into the binary; no command that touches the network is on the allow-list; placeholder and network-mount skip | `TestNoNetworkPackages`, E2E under `unshare -n`, placeholder tests |
+| G1 | No network I/O | No networking packages are linked into the binary; no command that touches the network is on the allow-list; placeholder and network-mount skip | `TestNoNetworkPackages`, E2E with the network cut off (`TestE2ENoNetwork`), placeholder tests |
 | G2 | Nothing installed or changed | Only one write path: the report writer to `--out` | Before/after file-system and registry diff in E2E |
 | G3 | Nothing read before consent | `Env` (the only way to access the OS) is built **after** consent | Spy-FS test |
 | G4 | No secret values in any output | Matches stay as `[]byte` in the matcher; `Evidence` has no value field; renderer only sees `Evidence` | Reflection test + canary test |
@@ -426,7 +426,7 @@ The user is less likely to kill a scan they can see progressing. While scanning,
 | No PATH hijack / shell injection | `TestRunnerRejectsUnlisted`, `TestRunnerNoShell`, `TestPowerShellArgsFixed` | Unit |
 | Report is inert | `TestReportEscapesHostileNames`, `TestReportNoExternalRefs`, CSP hash test | Unit |
 | Nothing changed on disk | E2E file-system/registry diff | E2E |
-| Works with the network fully off | E2E `unshare -rn` / sandbox / pf | E2E |
+| Works with the network fully off | E2E `TestE2ENoNetwork`: network namespace / `sandbox-exec` / Windows Firewall block rules (07 B9) | E2E |
 | Parser robustness | `Fuzz*` | Nightly |
 | Builds are reproducible | `TestReproducible` | Release |
 

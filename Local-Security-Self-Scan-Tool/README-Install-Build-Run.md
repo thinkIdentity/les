@@ -163,7 +163,7 @@ go test -fuzz FuzzINI -fuzztime 30s ./internal/parsers/
 go test -bench . -benchmem ./internal/fswalk/
 go test -cover ./... -coverprofile coverage.out && go tool cover -func coverage.out
 ```
-**Linux network-isolated E2E:** `unshare -rn ./bin/les --yes --home ./testdata/homes/dev-messy --out /tmp/les-e2e`.
+**Network-isolated E2E:** runs in CI only (`LES_E2E=1 go test -run '^TestE2E' -v ./cmd/les/`), because it scans the whole machine and needs `sudo` on Linux and admin rights on Windows. Locally, `go test ./cmd/les/` runs the file-system diff on a generated home. See 07 §4 B9 for how each OS cuts the network.
 
 > Tests **never** read your real `~/.ssh`, `~/.aws`, browser profiles or `.env` files. They run against generated fake home folders under `testdata/` with `--home`. If a test ever needs a real path, it is a bug.
 
