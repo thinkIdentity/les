@@ -158,7 +158,7 @@ func Build(in Input) Document {
 			Severity: r.Effective(m).String(), Status: r.Status.String(),
 			KillChainStep: m.KillChainStep, Reason: visible(r.Reason), Evidence: ev,
 			Count: r.Count, Partial: r.Partial, Why: m.Why, Fix: m.Fix[in.GOOS],
-			EffortMin: m.EffortMin, Refs: m.Refs, Indicator: m.Indicator,
+			EffortMin: m.EffortMin, Refs: m.Refs, Indicator: r.IsIndicator(m),
 		})
 	}
 	order := map[string]int{"fail": 0, "unknown": 1, "pass": 2, "not_applicable": 3, "skipped": 4}

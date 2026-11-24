@@ -223,6 +223,10 @@ func (w *walker) dir(p, rel string, d fs.DirEntry) string {
 		w.o.Cov.Skip(p, reason)
 		return ""
 	}
+	if l := strings.ToLower(name); l == "site-packages" || l == "dist-packages" {
+		w.ix.files[CatSitePackages] = append(w.ix.files[CatSitePackages], Entry{Path: p, Rel: rel, ModTime: info.ModTime(), Mode: info.Mode()})
+		w.indexed++
+	}
 	return p
 }
 
