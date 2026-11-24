@@ -36,10 +36,11 @@ type fixture struct {
 var fixtures []fixture
 
 // neverFails lists checks that by design cannot fail (pure inventories).
-var neverFails = map[string]string{"SUP-09": "inventory of global npm packages", "AIA-05": "inventory of agent skills and plugins"}
+var neverFails = map[string]string{"SUP-09": "inventory of global npm packages", "AIA-05": "inventory of agent skills and plugins",
+	"BRW-01": "inventory of browser profiles", "BRW-04": "inventory of work apps"}
 
 // fixtureDomains are the domains whose checks must have fixtures (07 B6).
-var fixtureDomains = []model.Domain{model.SupplyChain, model.AIAgents, model.Git, model.Persistence}
+var fixtureDomains = []model.Domain{model.SupplyChain, model.AIAgents, model.Git, model.Persistence, model.Browser}
 
 // systemLists are every system path a B6 check reads; the fixture runner
 // redirects them into a temporary folder so no test depends on the machine.
@@ -65,6 +66,20 @@ func hermetic(t *testing.T, sys string) {
 		*l = moved
 		t.Cleanup(func() { *l = orig })
 	}
+	origApps := workApps
+	workApps = map[string]map[string][]string{}
+	for name, oses := range origApps {
+		workApps[name] = map[string][]string{}
+		for o, ps := range oses {
+			for _, p := range ps {
+				if !strings.HasPrefix(p, "~/") {
+					p = sysPath(sys, p)
+				}
+				workApps[name][o] = append(workApps[name][o], p)
+			}
+		}
+	}
+	t.Cleanup(func() { workApps = origApps })
 	origSites := systemSites
 	systemSites = map[string]string{}
 	for k, v := range origSites {

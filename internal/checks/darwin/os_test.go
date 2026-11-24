@@ -143,7 +143,7 @@ func severity(want model.Severity) func(*testing.T, model.Result) {
 func TestDarwinOSChecks(t *testing.T) { checktest.Run(t, goos, cases(t)) }
 
 func TestDarwinOSFixturesComplete(t *testing.T) {
-	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network}, append(cases(t), perNetCases(t)...),
+	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network, model.Browser}, append(append(cases(t), perNetCases(t)...), brwCases(t)...),
 		map[string][]model.Status{"PER-09": {model.Fail}, "NET-06": {model.Fail}}) // inventories never fail
 }
 

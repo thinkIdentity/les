@@ -180,11 +180,11 @@ flowchart LR
 
 | ID | Check | Method (manifest and metadata only; **never** cookie, login or history DBs) | Sev |
 |----|-------|---------------------------------------------------------------------|-----|
-| BRW-01 | Browser profile count and separation | `Local State` profile list (Chrome, Edge, Brave), `profiles.ini` (Firefox) | Info |
-| BRW-02 | Extension count and risky permissions | `manifest.json`: `<all_urls>`, `cookies`, `webRequest`, `debugger`, `nativeMessaging` | Medium |
-| BRW-03 | Browser version age | App bundle `Info.plist` / exe version vs build date | High |
+| BRW-01 | Browser profile count and separation | `Local State` profile list (Chrome, Edge, Brave, Chromium; only the profile keys are decoded, never names, e-mails or the wrapped cookie key), `profiles.ini` (Firefox) | Info |
+| BRW-02 | Extension count and risky permissions | Chromium `manifest.json` (Chrome, Edge, Brave, Chromium): `debugger`, `nativeMessaging`, or `cookies` / `webRequest` / `scripting` / `proxy` together with access to every site (`<all_urls>`, host permissions, content scripts). Optional permissions are not counted until granted. **Deferred:** Firefox extensions (packed `.xpi` archives) | Medium |
+| BRW-03 | Browser version age | Time since the browser was last updated: macOS app `Info.plist` (version shown) and its modification time; Linux package binary or newest snap revision. Over 45 days (browsers ship about every 4 weeks) fails. Windows in B8 | High |
 | BRW-04 | Work apps present (Slack, Teams, Zoom, VPN clients) | App inventory | Info (bridge indicator) |
-| BRW-05 | Browser launched with `--remote-debugging-port` | Shortcuts, LaunchAgents, Run keys. Stealers use this to dump cookies | High (T1539) |
+| BRW-05 | Browser launched with `--remote-debugging-port` | LaunchAgents, Linux autostart and `.desktop` launchers, the Windows Startup folder, shell aliases (a login item is a compromise indicator; an alias is not). **B8:** `.lnk` shortcuts and Run keys. Stealers use this to dump cookies | High (T1539) |
 
 ## I. Self-attestation (SELF-xx): answered in the report, never scanned
 
