@@ -52,6 +52,15 @@ B8b Windows persistence, network and browser.
   converts only on Windows, and never normalised its stored keys. A fixture path
   `C:\Windows\…` therefore matched on macOS and Linux but not on the Windows runner (OS-17).
   `\` and `/` are now both separators on every OS; covered by `TestMapFSSeparators`.
+- **Found by the Windows CI smoke run:** the inventory script hit the runner's 10 s command
+  limit on a cold CI VM, where it loads the Defender, firewall and network modules and runs
+  the WMI hotfix query. All 7 checks that read it were Unknown (17 of 25 answered, 68%).
+  Commands can now declare their own limit (`Spec.Timeout`): the inventory gets 2 minutes,
+  every other command keeps 10 s. Checks that read it get a 3-minute deadline, so the engine
+  does not abandon them at its 15 s default (`TestRunnerSpecTimeout`,
+  `TestInventoryChecksWaitLongEnough`). The smoke test logs any command slower than 2 s, so
+  the real cost is visible on every CI run. The registry-based checks all answered on that
+  run, the first execution of the stdlib registry reader on real Windows.
 
 ## [0.7.0] - B7: macOS and Linux OS, persistence, network and browser checks
 

@@ -131,7 +131,7 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 ### Windows
 | Path | Arguments | Check(s) | Admin? |
 |------|-----------|----------|:---:|
-| `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` | `-NoLogo -NoProfile -NonInteractive -Command <one fixed inventory script> \| ConvertTo-Json`, **once per scan** (09 F3): `Get-MpComputerStatus`, `Get-MpPreference`, Security Center antivirus products, `Get-NetFirewallProfile`, `Get-NetTCPConnection -State Listen`, `Get-HotFix` dates (`'o'` format), `Get-VpnConnection`, `Get-LocalUser` SID `*-501`, Shell `BitLockerProtection` property. Each cmdlet in its own `try`. `TestPowerShellArgsFixed` | OS-01/02/03/04/08/12/15, NET-01/02/06 | No |
+| `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` | `-NoLogo -NoProfile -NonInteractive -Command <one fixed inventory script> \| ConvertTo-Json`, **once per scan** (09 F3): `Get-MpComputerStatus`, `Get-MpPreference`, Security Center antivirus products, `Get-NetFirewallProfile`, `Get-NetTCPConnection -State Listen`, `Get-HotFix` dates (`'o'` format), `Get-VpnConnection`, `Get-LocalUser` SID `*-501`, Shell `BitLockerProtection` property. Each cmdlet in its own `try`; its own 2-minute limit (a cold start took over 10 s on a CI VM). `TestPowerShellArgsFixed` | OS-01/02/03/04/08/12/15, NET-01/02/06 | No |
 | `C:\Windows\System32\manage-bde.exe` | `-status C:` | OS-01 fallback | **Yes** |
 | `C:\Windows\System32\whoami.exe` | `/groups /fo csv /nh` (matched by SID S-1-5-32-544, not by name) | OS-10 | No |
 | `C:\Windows\System32\schtasks.exe` | `/query /xml` (element names don't depend on the display language, 09 F2) | PER-04 | No (partial) |
