@@ -7,8 +7,29 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B7 (v0.7.0) is delivered in three PRs: B7a OS baseline, B7b persistence and local network,
-and B7c browser checks.
+B7 (v0.7.0) was delivered in three PRs: B7a OS baseline, B7b persistence and local network,
+and B7c browser checks. Exit gate (non-admin coverage ≥ 85%): the CI smoke run on real
+runners answered 26 of 28 macOS checks (93%) and 24 of 26 Ubuntu checks (92%) without admin
+rights.
+
+### Added (B7c: browser checks)
+- BRW-01: browser profiles in Chrome, Edge, Brave, Chromium and Firefox (inventory). Only
+  the profile keys are decoded from `Local State`; names, e-mail addresses and the wrapped
+  cookie key in the same file are never read into memory.
+- BRW-02: Chromium extensions with powerful permissions: `debugger`, `nativeMessaging`, or
+  cookies / request / script / proxy access combined with access to every site. Optional
+  permissions are not counted until granted; there is one row per extension.
+- BRW-03 (macOS, Linux): days since each browser was last updated. Over 45 days fails; snap
+  browsers are dated by their newest revision, without following the `current` symlink.
+- BRW-04: work apps (Slack, Teams, Zoom, VPN clients, Okta Verify) as a bridge indicator.
+- BRW-05: a browser started with `--remote-debugging-port` / `-pipe` from a login item (a
+  compromise indicator) or a shell alias.
+- Never read: cookie, login, history and session databases (02 §H).
+- Fixtures for every browser check, with work-app paths redirected like other system
+  paths; mutations of the permission and age logic were caught. The CI smoke test now runs
+  the browser checks too.
+- BRW-05 marks its result Partial when a file could not be read, instead of reporting a
+  clean pass.
 
 ### Added (B7b: persistence and local network)
 - Persistence:

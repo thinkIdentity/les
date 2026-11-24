@@ -150,7 +150,7 @@ func TestLinuxFileChecksWithoutFS(t *testing.T) {
 }
 
 func TestLinuxOSFixturesComplete(t *testing.T) {
-	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network}, append(cases(t), perNetCases(t)...),
+	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network, model.Browser}, append(append(cases(t), perNetCases(t)...), brwCases(t)...),
 		map[string][]model.Status{"PER-09": {model.Fail}, "NET-06": {model.Fail}}) // inventories never fail
 }
 
