@@ -25,6 +25,8 @@ import (
 
 	"github.com/thinkIdentity/les/internal/checks"
 	_ "github.com/thinkIdentity/les/internal/checks/common" // registers the cross-platform checks
+	_ "github.com/thinkIdentity/les/internal/checks/darwin" // macOS checks (run only on macOS)
+	_ "github.com/thinkIdentity/les/internal/checks/linux"  // Linux checks (run only on Linux)
 	"github.com/thinkIdentity/les/internal/cli"
 	"github.com/thinkIdentity/les/internal/consent"
 	"github.com/thinkIdentity/les/internal/coverage"

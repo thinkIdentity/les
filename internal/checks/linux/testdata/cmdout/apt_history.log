@@ -1,0 +1,9 @@
+Start-Date: 2026-10-01  10:00:01
+Commandline: apt upgrade
+Upgrade: libc6:amd64 (2.39-0ubuntu8.5, 2.39-0ubuntu8.6)
+End-Date: 2026-10-01  10:01:00
+
+Start-Date: 2026-11-20  09:30:00
+Commandline: /usr/bin/unattended-upgrade
+Upgrade: openssl:amd64 (3.0.13-0ubuntu3.5, 3.0.13-0ubuntu3.6)
+End-Date: 2026-11-20  09:30:40

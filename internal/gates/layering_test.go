@@ -39,6 +39,7 @@ var layers = map[string]int{
 	"internal/checks/darwin":  2,
 	"internal/checks/windows": 2,
 	"internal/checks/linux":   2,
+	"internal/checks/oskit":   2, // shared by the per-OS check packages
 	"internal/score":          2,
 	"internal/report":         2,
 
@@ -52,8 +53,9 @@ var layers = map[string]int{
 	"cmd/les": 4,
 
 	// Build and test tools: never linked into cmd/les (checked by TestNoNetworkPackages)
-	"internal/tools/sbom":   5,
-	"internal/tools/mkhome": 5,
+	"internal/tools/sbom":      5,
+	"internal/tools/mkhome":    5,
+	"internal/tools/checktest": 5, // test harness for per-OS check fixtures; under tools/ so it is never linked into cmd/les
 }
 
 // osAccessOwners are the only packages whose production code may run programs

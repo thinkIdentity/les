@@ -32,7 +32,7 @@ sends nothing over the network.
 | v0.4.0 | B4 File walker & parsers | Metadata-only walk with coverage numbers, scoped file access, config/key parsers | ✅ |
 | v0.5.0 | B5 Secrets engine | The exposure mirror: 17 secret checks; secrets found and counted once, never shown | ✅ |
 | **v0.6.0** | **B6 Developer checks** | **Supply chain, AI agents & IDE, Git checks; attack-chain steps 1–4 filled** | ✅ |
-| v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser | Next |
+| v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser | In progress: OS baseline (B7a) built; persistence and network next |
 | v0.8.0 | B8 Windows checks | OS baseline, persistence, local network, browser | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 

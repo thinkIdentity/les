@@ -36,6 +36,7 @@ type harness struct {
 	calls          testutil.Calls
 	envBuilt       int
 	stderrAtEnv    string
+	callsAtEnv     int
 	home           string
 	facts          platform.Facts
 	index          *fswalk.Index
@@ -60,6 +61,7 @@ func (h *harness) deps(stdin io.Reader) deps {
 		newEnv: func(_ context.Context, _ scope.Plan, _ func(fswalk.Progress)) (*env.Env, error) {
 			h.envBuilt++
 			h.stderrAtEnv = h.stderr.String()
+			h.callsAtEnv = h.calls.Len()
 			return &env.Env{
 				Facts: h.facts,
 				FS:    testutil.SpyFS{Calls: &h.calls},
@@ -164,8 +166,11 @@ func TestConsentNothingReadBeforeAccept(t *testing.T) {
 		if !strings.Contains(h.stderrAtEnv, "[y/N]") {
 			t.Error("environment was built before the confirmation prompt")
 		}
-		if h.calls.Len() != 0 {
-			t.Errorf("run must reach the OS only through newEnv: %v", h.calls.Log())
+		// G3: nothing was read before consent. The spies live only inside
+		// the Env built after "y"; calls the checks make through it later
+		// are the scan itself.
+		if h.callsAtEnv != 0 {
+			t.Errorf("%d system calls before the environment was built after consent", h.callsAtEnv)
 		}
 	})
 }
@@ -396,7 +401,12 @@ func TestRunWritesReport(t *testing.T) {
 		}
 	}
 	s := h.stderr.String()
-	for _, want := range []string{"Result      : 100/100, grade A · 1 checks: 0 fail, 1 pass, 0 unknown", "Report      : " + html, "JSON        : "} {
+	// With spies every OS check is Unknown (nothing can be read): never a
+	// false Fail, and OS-00 alone is scored.
+	if !regexp.MustCompile(`Result      : 100/100, grade A · \d+ checks: 0 fail, 1 pass, \d+ unknown`).MatchString(s) {
+		t.Errorf("summary line wrong:\n%s", s)
+	}
+	for _, want := range []string{"Report      : " + html, "JSON        : "} {
 		if !strings.Contains(s, want) {
 			t.Errorf("stderr missing %q:\n%s", want, s)
 		}
