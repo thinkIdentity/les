@@ -305,3 +305,10 @@ A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton)
 - `TestE2EFilesUnchanged`: the file-system diff, which also runs locally on a generated home.
 - The `fuzz-long` workflow runs each of the 8 fuzz targets for 1 h. It is started by hand because the repository is private.
 - `govulncheck` is not added yet: installing it needs the maintainer's approval (CLAUDE.md §1).
+
+**Applied in B9c (2026-11-24):**
+- The second consent for `--elevated`. Before this, the consent text promised to ask again, but nothing did.
+- `scan.elevated` now means "admin-only checks ran".
+- The 120-day old-build warning.
+- `consent.Text`, the localisation hook, covering the consent screens only.
+- Error-message polish.

@@ -7,8 +7,39 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B9 (v0.9.0-rc.1) is delivered in three PRs: B9a performance and load (this section), B9b
-isolation proofs, and B9c user experience.
+B9 (v0.9.0-rc.1) is delivered in three PRs: B9a performance and load, B9b isolation
+proofs, and B9c user experience.
+
+### Added (B9c: user experience)
+- **Second consent for admin-only checks** (README-Architecture §13). The first consent
+  already said "You are asked again before they run", but no second question existed.
+  Now, with `--elevated` and only when LES has found for itself that it has admin rights
+  (euid 0, or an elevated Windows token), it lists the admin-only checks in the chosen
+  categories and asks `Run these N admin-only checks? [y/N]`. These are PER-02 and NET-07
+  on macOS, and NET-07 on Windows. The default is No; `--yes` accepts but still prints the
+  list. The report's `scan.elevated` now records whether admin-only checks actually ran,
+  not whether the flag was given (`TestAskElevatedDefaultIsNo`, `TestRunSecondConsent`).
+- **Old-build warning:** a build more than 120 days old (by its VCS commit time) is noted
+  in the terminal and shown as a warning box in the report. The JSON report gains
+  `tool.built`, `tool.age_days` and `tool.stale` (`TestBuildAge`, `TestRunStaleBuild`).
+  Development builds without VCS data are never flagged.
+- **Localisation hook:** every fixed string of the consent screens, including the
+  accepted answer words, is in one `consent.Text` table (`consent.English`). A
+  translation is another value, passed in `Request.Text`. `TestTextCoversAllOutput`
+  renders every screen with a stand-in translation and fails if any English wording is
+  still printed. Category names, the report and other terminal messages are not covered
+  yet.
+
+### Changed (B9c)
+- Error messages say what happened and what to do next:
+  - a bad scope flag adds "Run 'les --help' for usage. Nothing was read.";
+  - a failed start says no report was written and suggests `--debug`;
+  - internal report errors ask to be reported as a bug;
+  - a failed JSON write gives the path of the HTML report, which was written.
+- The admin-only Unknown reason now names the second consent. The summary says "1 check",
+  not "1 checks".
+- README: the example output is a real run on the `dev-messy` demo home, plus notes on
+  admin-only checks and old builds.
 
 ### Added (B9a: performance and load)
 - **Content read-rate cap** (README-Architecture §15.1): in the default low-impact mode,

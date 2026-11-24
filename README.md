@@ -5,7 +5,7 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.8.1 (increment B8 of 11).** `les` asks for consent, walks
+> **Status: v0.9.0-rc.1 (increment B9 of 11, release candidate).** `les` asks for consent, walks
 > your home folder once by name and metadata (skipping cloud-only files,
 > network drives and protected folders), and runs **81 checks on Windows,
 > 79 on macOS and 77 on Linux**: secrets (17), supply chain (16), AI agents
@@ -15,8 +15,9 @@ sends nothing over the network.
 > exposure (listening services, proxies, root certificates, hosts file) and
 > the browser (extensions, versions, remote debugging). The report shows the
 > **exposure mirror** (secrets an infostealer could take now, **never their
-> values**), compromise signals and the attack-chain strip. Hardening and
-> the signed release follow in v0.9.0–v1.0.0.
+> values**), compromise signals and the attack-chain strip. It is proved to
+> work with the network cut off and to change no file but its report. The
+> signed release follows in v1.0.0.
 > Build plan:
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
@@ -32,8 +33,9 @@ sends nothing over the network.
 | v0.5.0 | B5 Secrets engine | The exposure mirror: 17 secret checks; secrets found and counted once, never shown | ✅ |
 | v0.6.0 | B6 Developer checks | Supply chain, AI agents & IDE, Git checks; attack-chain steps 1–4 filled | ✅ |
 | v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser; non-admin coverage 93% (macOS) / 92% (Ubuntu) on CI | ✅ |
-| **v0.8.1** | **B8 Windows checks** | **Registry (stdlib, scoped), OS baseline, persistence, local network, browser; non-admin coverage 96% on the Windows CI runner** (v0.8.0 = B8a only) | ✅ |
-| v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Next |
+| v0.8.1 | B8 Windows checks | Registry (stdlib, scoped), OS baseline, persistence, local network, browser; non-admin coverage 96% on the Windows CI runner (v0.8.0 = B8a only) | ✅ |
+| **v0.9.0-rc.1** | **B9 Hardening** | **Read-rate cap, Windows inventory overlapped with the walk; E2E with the network cut off and file-system diff on all three OSes; second consent for admin-only checks; old-build warning** | ✅ |
+| v1.0.0 | B10 Release | Packages (.dmg, .pkg, .zip, .tar.gz), reproducible build, SBOM, signing | Next |
 
 ## Get LES
 
@@ -105,27 +107,42 @@ Pressing Enter, typing anything else, or closing the input **declines**: LES
 exits with code `3` and prints **"Nothing was read."**
 
 After you accept, LES switches itself to low priority, detects the host
-facts, runs the checks and writes the report:
+facts, runs the checks and writes the report. This is a real run on the
+generated `dev-messy` demo home (`go run ./internal/tools/mkhome`, see
+[Develop](#develop)) with `--only sec,aia,git --yes --no-open --redact-paths`:
 
 ```
-Scan plan (consent: interactive)
-  categories : sec, os
-  scan folder: /Users/you
-  excluded   : /Users/you/les-reports
-  report to  : /Users/you/les-reports
+Consent given with --yes for: sec, aia, git
+
+Scan plan (consent: flag)
+  categories : sec, aia, git
+  scan folder: /Users/you/les-demo/home
+  report to  : /Users/you/les-demo/reports
   mode       : low-impact, time budget 15m0s
 
 This computer
   system     : macOS 27.2.1 (26B131), arm64
-  host / user: your-mac / you
+  host / user: redacted-host / redacted-user
   admin      : false
 
-Result      : 100/100, grade A · 1 checks: 0 fail, 1 pass, 0 unknown
-Report      : /Users/you/les-reports/les-report-2026-11-23-1115.html (only you can open it)
+Result      : 30/100, grade F · 30 checks: 17 fail, 8 pass, 0 unknown
+              2 critical issues open (grade at most C)
+Exposure    : 7 secret(s) an infostealer could take now (locations in the report; values are never shown)
+Report      : /Users/you/les-demo/reports/les-report-2026-11-24-1935.html (only you can open it)
 Commands run: 2, network requests: 0. Delete the report once you've acted on it.
-
-Open the report in your browser now? [y/N]
 ```
+
+Without `--yes` and `--no-open`, LES then asks `Open the report in your browser now? [y/N]`.
+
+**Admin-only checks.** A few checks have no way to work without admin rights
+(macOS: background items and known Wi-Fi networks; Windows: known Wi-Fi
+networks). They run only if you start LES as administrator/root yourself,
+pass `--elevated`, and answer `y` to a **second consent** that lists them.
+Otherwise they show as Unknown and never count as a pass. LES never asks
+for or gains admin rights by itself.
+
+**Old builds.** LES's rules are built into the program. If your copy is more
+than 120 days old, the terminal and the report say so: get the latest release.
 
 ### The report
 

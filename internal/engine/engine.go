@@ -54,7 +54,7 @@ func Run(ctx context.Context, all []checks.Check, e *env.Env, opts Options) []Ou
 			continue
 		}
 		if m.RequiresAdmin && !(opts.Elevated && opts.IsAdmin) {
-			out = append(out, Outcome{m, unknown(m.ID, "needs --elevated (start LES as administrator/root); never counted as a pass")})
+			out = append(out, Outcome{m, unknown(m.ID, "needs --elevated: start LES as administrator/root and say yes to the second consent; never counted as a pass")})
 			continue
 		}
 		if v, ok := c.(checks.View); ok {
