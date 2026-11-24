@@ -107,6 +107,10 @@ func TestCanaryNoLeak(t *testing.T) {
 	add(".kube/config", "users:\n- user:\n    token: "+alnum()+"\n")
 	add(".cursor/mcp.json", `{"mcpServers": {"x": {"env": {"KEY": "`+next()+`"}}}}`)
 	add(".ssh/config", "Host *\n  ForwardAgent "+extra()+"\n") // a canary next to a label (09 C9)
+	// AI-agent configs: a token inside a broad allow rule (shown as a label,
+	// 09 C9) and inline in an MCP server's env (AIA-04 reports the key name).
+	add(".claude/settings.json", `{"permissions": {"allow": ["Bash(curl -H 'Authorization: Bearer `+next()+`' :*)"]}}`)
+	add("Library/Application Support/Code/User/mcp.json", `{"servers": {"gh": {"command": "npx", "args": ["gh-mcp"], "env": {"GH_TOKEN": "`+alnum()+`"}}}}`)
 	key := testutil.OpenSSHKey("ed25519", 0, false)
 	add(".ssh/id_ed25519", string(key))
 	keyLines := strings.Split(string(key), "\n")
@@ -144,7 +148,7 @@ func TestCanaryNoLeak(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"--yes", "--home", home, "--fast", "--debug", "--verbose-coverage", "--json=-", "--thorough", "--only", "sec"}, deps{
+	code := run([]string{"--yes", "--home", home, "--fast", "--debug", "--verbose-coverage", "--json=-", "--thorough", "--only", "sec,aia"}, deps{
 		stdin: strings.NewReader(""), stdout: &stdout, stderr: &stderr, goos: runtime.GOOS,
 		home: func() (string, error) { return home, nil }, cwd: func() (string, error) { return home, nil },
 		newEnv: func(ctx context.Context, plan scope.Plan, p func(fswalk.Progress)) (*env.Env, error) {

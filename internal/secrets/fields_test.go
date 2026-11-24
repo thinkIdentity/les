@@ -128,3 +128,32 @@ func TestPatternFieldOnly(t *testing.T) {
 		t.Errorf("matches = %+v (token rules must not run, placeholders must not filter)", ms)
 	}
 }
+
+func TestJSONAssignments(t *testing.T) {
+	v := newGen(61).s(csAlnum, 24)
+	for text, want := range map[string]int{
+		`{"env": {"GITHUB_TOKEN": "` + v + `"}}`: 1,
+		`{"env": {"API_KEY": "${API_KEY}"}}`:     0,
+		`{"env": {"LOG_LEVEL": "` + v + `"}}`:    0,
+		`{"apiKey":"` + v + `","model":"x"}`:     1,
+		`{"password": "Password"}`:               0, // low entropy label
+		`{"token": "short"}`:                     0,
+	} {
+		if got := len(fieldMatches(JSONAssignments, text)); got != want {
+			t.Errorf("%s: %d matches, want %d", text, got, want)
+		}
+	}
+}
+
+func TestWordLikeValuesAreNotSecrets(t *testing.T) {
+	for text, want := range map[string]int{
+		"export DB_PASSWORD=mypassword":  0,
+		"export DB_PASSWORD=Changeit":    0,
+		"export DB_PASSWORD=Xk9mQ2vpL7":  1,
+		"export API_TOKEN=abcdefGHIjklm": 1, // random case
+	} {
+		if got := len(fieldMatches(Assignments, text)); got != want {
+			t.Errorf("%q: %d matches, want %d", text, got, want)
+		}
+	}
+}
