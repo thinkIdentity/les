@@ -15,7 +15,7 @@ import (
 )
 
 // TestSmokeOSChecks is the B7 integration smoke test on a real machine: the
-// OS, persistence and network checks run with the real runner against the real system, finish, never
+// OS, persistence, network and browser checks run with the real runner against the real system, finish, never
 // panic or hit an internal error, and every Unknown says why. It runs only
 // with LES_SMOKE=1, which CI sets on its disposable macOS, Ubuntu and
 // Windows runners; a developer's `go test` never runs it (real-machine scans
@@ -25,15 +25,15 @@ func TestSmokeOSChecks(t *testing.T) {
 	if os.Getenv("LES_SMOKE") != "1" {
 		t.Skip("set LES_SMOKE=1 to run the OS checks against this machine (CI only)")
 	}
-	plan := scope.Plan{Fast: true, Root: t.TempDir(), Domains: []model.Domain{model.OSBaseline, model.Persistence, model.Network}, Budget: time.Minute}
+	plan := scope.Plan{Fast: true, Root: t.TempDir(), Domains: []model.Domain{model.OSBaseline, model.Persistence, model.Network, model.Browser}, Budget: time.Minute}
 	e, err := newEnv(context.Background(), plan, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: e.Facts.OS, Domains: plan.Domains, Workers: 2})
-	want := 20 // macOS and Linux: OS baseline, persistence, network (B7); Windows gets its own in B8
+	want := 22 // macOS and Linux: OS baseline, persistence, network, browser (B7); Windows gets its own in B8
 	if runtime.GOOS == "windows" {
-		want = 3 // OS-00 and the cross-platform PER-07, PER-08
+		want = 7 // OS-00 and the cross-platform PER-07, PER-08, BRW-01, -02, -04, -05
 	}
 	if len(outs) < want {
 		t.Fatalf("only %d OS checks ran", len(outs))
