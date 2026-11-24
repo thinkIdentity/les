@@ -197,6 +197,11 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 
 **Found while building:** macOS `sudo pip3` installs into `/Library/Python/3.9/…` (version folder `3.9`, not `python3.9`). Fixtures now use each OS's real layout.
 
+**Found by a flaky canary run in CI (recall):**
+- C11 entropy thresholds were too high for short or small-alphabet tokens: about 0.4% of AWS key IDs and smaller fractions of six other types were missed. Thresholds are now 2.0–3.5.
+- Mixed-case placeholder matching rejected rare random tokens. Placeholders now match in lower, UPPER or Title case only, and short words only at a word start.
+- Guarded by `TestRuleRecallOnRandomSamples`.
+
 **B6b/B6c:** AIA-07 and GIT-03 as views (C3) |
 | B7 | B4, B8, B10, B11, B2 |
 | B8 | B5, B6, B7, B9, F3 |
