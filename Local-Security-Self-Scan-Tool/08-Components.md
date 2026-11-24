@@ -40,7 +40,7 @@ flowchart TB
 | C06 | `internal/platform` | OS/version/arch/home/admin facts (build-tagged) | Fakes + runner smoke test | B2 |
 | C07 | `internal/safeexec` | Allow-listed, absolute-path, timeout-bound command runner | Rejects unlisted, timeout, no shell | B2 |
 | C08 | `internal/fswalk` | Single-pass walker, skip rules, placeholders, FileIndex | Symlink, placeholder, budget, bench | B4 |
-| C09 | `internal/parsers` | INI, SSH key header, JSONC, `.pth`, `.env` names, plist via `plutil`, YAML subset | Fuzz | B4 |
+| C09 | `internal/parsers` | INI, SSH key header, JSONC, `.pth`, `.env` names, XML plist (binary converted by `plutil`), YAML subset | Fuzz | B4, B7 |
 | C10 | `internal/secrets` | Rules, prefilter, RE2 matcher, entropy, validation, evidence builder | Per-rule, canary, recall/FP | B5 |
 | C11 | `internal/coverage` | Read/skip/deny/command recorder | Schema | B2 |
 | C12 | `internal/engine` | Registry, filter, worker pool, timeout, panic recovery | Panic, timeout, OS filter | B3 |
@@ -114,9 +114,10 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | `/usr/bin/defaults` | `read <fixed domain> <fixed key>` | OS-07, OS-12 | No |
 | `/usr/bin/sw_vers` | (none) | OS-09 | No |
 | `/usr/bin/id` | `-Gn` | OS-10 | No |
-| `/usr/sbin/sysadminctl` | `-screenLock status` | OS-11 | No |
+| `/usr/sbin/sysadminctl` | `-screenLock status` (answer read from stderr) | OS-11 | No |
 | `/bin/launchctl` | `print system/<fixed label>` | OS-13, OS-14, OS-18 | No |
-| `/usr/bin/plutil` | `-convert json -o - <path in scope>` | PER-01, BRW, OS-08 | No |
+| `/usr/bin/plutil` | `-convert json -o - <path in scope>` | PER-01, BRW | No |
+| `/usr/bin/plutil` | `-convert xml1 -o - <path in scope>` (binary plists with dates; JSON refuses dates) | OS-08 | No |
 | `/usr/bin/codesign` | `-dv <program path>` | PER-01 | No |
 | `/usr/bin/sfltool` | `dumpbtm` | PER-02 | **Yes** |
 | `/usr/sbin/lsof` | `-iTCP -sTCP:LISTEN -nP` | NET-01 | No |

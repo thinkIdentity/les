@@ -35,12 +35,15 @@ type View interface {
 
 var (
 	mu       sync.Mutex
-	registry = map[string]Check{}
+	registry = map[string][]Check{}
 )
 
 // Register adds c to the registry. It panics on an invalid or duplicate
 // check, so a broken check fails every test run at start-up rather than
-// silently disappearing from reports.
+// silently disappearing from reports. One ID may be registered once per
+// operating system: OS-01 has a macOS, a Linux and a Windows implementation
+// in checks/darwin, checks/linux and checks/windows, whose OS lists must
+// not overlap.
 func Register(c Check) {
 	m := c.Meta()
 	if err := m.Validate(); err != nil {
@@ -48,20 +51,39 @@ func Register(c Check) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if _, dup := registry[m.ID]; dup {
-		panic(fmt.Sprintf("checks.Register: duplicate check %s", m.ID))
+	for _, other := range registry[m.ID] {
+		for _, o := range m.OS {
+			if slices.Contains(other.Meta().OS, o) {
+				panic(fmt.Sprintf("checks.Register: duplicate check %s for %s", m.ID, o))
+			}
+		}
 	}
-	registry[m.ID] = c
+	registry[m.ID] = append(registry[m.ID], c)
 }
 
-// All returns every registered check, sorted by ID.
+// All returns every registered check, sorted by ID (and, for one ID, by
+// its first operating system).
 func All() []Check {
 	mu.Lock()
 	defer mu.Unlock()
-	out := make([]Check, 0, len(registry))
-	for _, c := range registry {
-		out = append(out, c)
+	var out []Check
+	for _, cs := range registry {
+		out = append(out, cs...)
 	}
-	slices.SortFunc(out, func(a, b Check) int { return cmp.Compare(a.Meta().ID, b.Meta().ID) })
+	slices.SortFunc(out, func(a, b Check) int {
+		am, bm := a.Meta(), b.Meta()
+		return cmp.Or(cmp.Compare(am.ID, bm.ID), cmp.Compare(am.OS[0], bm.OS[0]))
+	})
+	return out
+}
+
+// For returns the checks that run on goos, sorted by ID: at most one per ID.
+func For(goos string) []Check {
+	var out []Check
+	for _, c := range All() {
+		if slices.Contains(c.Meta().OS, goos) {
+			out = append(out, c)
+		}
+	}
 	return out
 }

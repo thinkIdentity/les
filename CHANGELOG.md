@@ -7,6 +7,57 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+B7 (v0.7.0) is delivered in three PRs: B7a OS baseline (this section), B7b persistence and
+local network, and B7c browser checks.
+
+### Added (B7a: macOS and Linux OS baseline)
+- `internal/checks/darwin` and `internal/checks/linux`: OS-01…18 as listed for each OS in
+  02 §A (15 on macOS, 15 on Linux).
+  - Disk encryption: FileVault; LUKS under `/` from `lsblk -J`, including LVM.
+  - Firewall and default-deny: socketfilterfw; ufw (service and `ENABLED=yes`), firewalld,
+    nftables.
+  - XProtect signature age (the newer of the two bundles, 09 B4); ClamAV on Linux (Info).
+  - Gatekeeper, SIP (a custom configuration counts as off) and Secure Boot (mokutil, or
+    the EFI variable; legacy BIOS is Not applicable).
+  - Automatic updates: SoftwareUpdate keys with macOS defaults when unset;
+    unattended-upgrades, dnf-automatic.
+  - Days since the last OS update: macOS `InstallHistory.plist`, ignoring background data
+    updates; apt/dpkg/dnf/pacman logs (09 B2).
+  - Support status (OS-09).
+  - Admin account, screen lock (sysadminctl or screensaver preferences; GNOME on Linux),
+    guest account, SSH, screen sharing / RDP / VNC, file sharing, AppArmor/SELinux, and a
+    sandbox tool.
+- One check ID per OS: the registry accepts the same ID from different OS packages when
+  their OS lists don't overlap (`checks.For(goos)`). Every OS package compiles everywhere,
+  so its tests run on every CI runner.
+- `internal/checks/oskit`: command-outcome classification (ran, exit status, missing tool,
+  error), result helpers, os-release parsing, and the OS support-end table (reviewed
+  2026-11-24; macOS keeps the current and two previous versions).
+- `parsers.ParsePlistXML` (fuzzed; external entities are never resolved).
+- Allow-list: `plutil -convert xml1 -o - <path>`. `sysadminctl -screenLock status` is read
+  from stderr, where the tool writes its answer.
+
+### Tests (B7a)
+- 60 macOS and 61 Linux fixtures through the fake runner, with command output in
+  `testdata/cmdout/<os>/`. These files are written from the tools' documented output and
+  are to be replaced by recordings from real machines (spike S3). Every OS check has a
+  pass, a fail and an unknown fixture; mutations of the LUKS and admin-group logic were
+  caught.
+- `TestCatalogueMethodsAllowListed` (planned in B0): every command a check declares is on
+  its OS's allow-list. The harness also fails a check that runs a command it doesn't
+  declare.
+- `Test*DoubtIsNotFailure`: with nothing readable, no OS check reports Fail.
+- `TestSmokeOSChecks` runs the OS checks against the real system on CI's disposable macOS,
+  Ubuntu and Windows runners (`LES_SMOKE=1`; never on a developer's `go test`). It checks
+  that the scan finishes, that there are no internal errors or timeouts, and logs non-admin
+  coverage. CI also fuzzes `FuzzPlistXML`.
+
+### Fixed (B7a)
+- A file-system error other than "does not exist" could be read as "feature absent" and
+  reported as a Fail. Such errors now give Unknown (`oskit.Present`).
+- `TestConsentNothingReadBeforeAccept` asserted no system call at all after consent. It now
+  asserts the real guarantee (G3): zero calls before the environment is built after "y".
+
 B6 (v0.6.0) was delivered in three PRs: B6a supply chain, B6b AI agents and IDE, and B6c Git.
 
 ### Added (B6c: Git checks)
