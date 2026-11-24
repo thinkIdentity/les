@@ -70,6 +70,7 @@ type deps struct {
 	cwd    func() (string, error)
 	ctx    context.Context // cancelled on Ctrl-C
 	tty    bool            // stderr is a terminal: show a live progress line
+	built  string          // VCS commit time of this build (RFC 3339), "" if unknown
 	// newEnv builds the only route to the OS. run calls it strictly after
 	// consent is accepted (guarantee G3).
 	newEnv func(context.Context, scope.Plan, func(fswalk.Progress)) (*env.Env, error)
@@ -87,6 +88,7 @@ func main() {
 		cwd:    os.Getwd,
 		ctx:    ctx,
 		tty:    isTerminal(os.Stderr),
+		built:  readBuildInfo().time,
 		newEnv: newEnv,
 	})
 	stop()
@@ -246,7 +248,7 @@ func run(args []string, d deps) int {
 	}
 	plan, err := scope.Build(opts, scope.Inputs{Home: home, Cwd: cwd, OS: d.goos})
 	if err != nil {
-		fmt.Fprintf(d.stderr, "les: %v\n", err)
+		fmt.Fprintf(d.stderr, "les: %v\nRun 'les --help' for usage. Nothing was read.\n", err)
 		return exitUsage
 	}
 
@@ -285,10 +287,14 @@ func run(args []string, d deps) int {
 		fmt.Fprint(d.stderr, "\r\033[K")
 	}
 	if err != nil {
-		fmt.Fprintf(d.stderr, "les: %v\n", err)
+		fmt.Fprintf(d.stderr, "les: could not start the scan: %v\nNo report was written. Run again with --debug for details.\n", err)
 		return exitInternal
 	}
 	started := e.Clock.Now()
+	built, ageDays, stale := buildAge(d.built, started)
+	if stale {
+		e.Facts.Notes = append(e.Facts.Notes, staleNote(built, ageDays))
+	}
 	printPlan(d.stderr, plan, decision.Method)
 	if plan.Debug {
 		b, _ := json.MarshalIndent(plan, "", "  ")
@@ -297,13 +303,25 @@ func run(args []string, d deps) int {
 	host := hostView(e.Facts, plan.RedactPaths)
 	printHost(d.stderr, host, plan)
 
+	// Second consent (README-Architecture §13): admin-only checks run only
+	// with --elevated, when LES has found for itself that it has admin rights,
+	// and after the user agrees again.
+	elevated := false
+	if plan.Elevated && e.Facts.IsAdmin {
+		elevated, err = consent.AskElevated(stdin, d.stderr, adminChecks(plan.Domains, d.goos), opts.Yes, nil)
+		if err != nil {
+			fmt.Fprintf(d.stderr, "les: second consent step failed: %v\nAdmin-only checks were not run.\n", err)
+			return exitInternal
+		}
+	}
+
 	// Run the checks and score them.
 	workers := lowImpactThreads
 	if plan.Fast {
 		workers = min(runtime.NumCPU(), 8)
 	}
 	outcomes := engine.Run(d.ctx, checks.All(), e, engine.Options{
-		OS: d.goos, Domains: plan.Domains, Elevated: plan.Elevated, IsAdmin: e.Facts.IsAdmin, Workers: workers,
+		OS: d.goos, Domains: plan.Domains, Elevated: elevated, IsAdmin: e.Facts.IsAdmin, Workers: workers,
 	})
 	items := make([]score.Item, len(outcomes))
 	for i, o := range outcomes {
@@ -312,10 +330,13 @@ func run(args []string, d deps) int {
 	summary := score.Compute(items, plan.Domains)
 	doc := report.Build(report.Input{
 		Version: version,
+		Built:   built,
+		AgeDays: ageDays,
+		Stale:   stale,
 		Host:    host,
 		Scan: report.Scan{
 			Started: started.UTC(), DurationS: e.Clock.Now().Sub(started).Seconds(), Mode: modeName(plan),
-			Elevated: plan.Elevated, Consent: string(decision.Method), Categories: categoryKeys(plan),
+			Elevated: elevated, Consent: string(decision.Method), Categories: categoryKeys(plan),
 			Partial: stopReason(d.ctx, e) != "", StopReason: stopReason(d.ctx, e),
 		},
 		Items:    items,
@@ -328,7 +349,7 @@ func run(args []string, d deps) int {
 	stem := report.Basename(started)
 	page, err := report.Render(doc, stem)
 	if err != nil {
-		fmt.Fprintf(d.stderr, "les: %v\n", err)
+		fmt.Fprintf(d.stderr, "les: internal error while building the report: %v\nPlease report this as a bug.\n", err)
 		return exitInternal
 	}
 	restrict := func(path string, dir bool) error {
@@ -381,26 +402,26 @@ func writeJSON(d deps, plan scope.Plan, doc report.Document, reportPath string, 
 	}
 	b, err := report.MarshalJSON(doc)
 	if err != nil {
-		fmt.Fprintf(d.stderr, "les: %v\n", err)
+		fmt.Fprintf(d.stderr, "les: internal error while building the JSON report: %v\nPlease report this as a bug.\n", err)
 		return "", exitInternal
 	}
 	switch plan.JSON {
 	case "-":
 		if _, err := d.stdout.Write(b); err != nil {
-			fmt.Fprintf(d.stderr, "les: writing JSON: %v\n", err)
+			fmt.Fprintf(d.stderr, "les: could not print the JSON report: %v\n", err)
 			return "", exitInternal
 		}
 		return "", exitOK
 	case cli.JSONBesideReport:
 		path := strings.TrimSuffix(reportPath, ".html") + ".json"
 		if err := report.WriteAtomic(path, b, restrict); err != nil {
-			fmt.Fprintf(d.stderr, "les: could not write the JSON report: %v\n", err)
+			fmt.Fprintf(d.stderr, "les: could not write the JSON report: %v\nThe HTML report was written: %s\n", err, reportPath)
 			return "", exitWrite
 		}
 		return path, exitOK
 	default:
 		if err := report.WriteAtomic(plan.JSON, b, restrict); err != nil {
-			fmt.Fprintf(d.stderr, "les: could not write the JSON report: %v\n", err)
+			fmt.Fprintf(d.stderr, "les: could not write the JSON report: %v\nThe HTML report was written: %s\n", err, reportPath)
 			return "", exitWrite
 		}
 		return plan.JSON, exitOK
@@ -418,7 +439,7 @@ func printSummary(w io.Writer, doc report.Document, reportPath, jsonPath string)
 	for _, f := range doc.Findings {
 		counts[f.Status]++
 	}
-	fmt.Fprintf(w, "\nResult      : %s · %d checks: %d fail, %d pass, %d unknown\n", result, len(doc.Findings), counts["fail"], counts["pass"], counts["unknown"])
+	fmt.Fprintf(w, "\nResult      : %s · %s: %d fail, %d pass, %d unknown\n", result, plural(len(doc.Findings), "check", "checks"), counts["fail"], counts["pass"], counts["unknown"])
 	if s.CapReason != "" {
 		fmt.Fprintf(w, "              %s\n", s.CapReason)
 	}
@@ -430,6 +451,50 @@ func printSummary(w io.Writer, doc report.Document, reportPath, jsonPath string)
 		fmt.Fprintf(w, "JSON        : %s\n", jsonPath)
 	}
 	fmt.Fprintf(w, "Commands run: %d, network requests: 0. Delete the report once you've acted on it.\n", len(doc.Coverage.Commands))
+}
+
+// plural returns "1 check" or "2 checks".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// staleAfter is the stale-build limit (07 B9): rules are compiled in, so an
+// old binary misses newer secret formats and threats.
+const staleAfter = 120 * 24 * time.Hour
+
+// buildAge returns the build date (YYYY-MM-DD), its age in whole days at
+// now, and whether it is past staleAfter. An unknown or unparsable build
+// time (a development build without VCS data) is never stale.
+func buildAge(vcsTime string, now time.Time) (built string, days int, stale bool) {
+	t, err := time.Parse(time.RFC3339, vcsTime)
+	if err != nil {
+		return "", 0, false
+	}
+	age := now.Sub(t)
+	if age < 0 {
+		age = 0 // a clock behind the build: not stale
+	}
+	return t.UTC().Format("2006-01-02"), int(age / (24 * time.Hour)), age > staleAfter
+}
+
+func staleNote(built string, days int) string {
+	return fmt.Sprintf("this LES build is %d days old (built %s). Its rules may miss newer secret formats and threats: get the latest release.", days, built)
+}
+
+// adminChecks lists the admin-only checks in the chosen categories for
+// goos, for the second consent.
+func adminChecks(domains []model.Domain, goos string) []consent.AdminCheck {
+	var out []consent.AdminCheck
+	for _, c := range checks.All() {
+		m := c.Meta()
+		if m.RequiresAdmin && slices.Contains(domains, m.Domain) && slices.Contains(m.OS, goos) {
+			out = append(out, consent.AdminCheck{ID: m.ID, Title: m.Title})
+		}
+	}
+	return out
 }
 
 // openCommands opens a local file in the default browser. It makes no

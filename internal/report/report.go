@@ -63,6 +63,9 @@ type Document struct {
 // Tool identifies the LES build.
 type Tool struct {
 	Version string `json:"version"`
+	Built   string `json:"built,omitempty"`    // build date (YYYY-MM-DD) from the VCS time
+	AgeDays int    `json:"age_days,omitempty"` // days between the build and the scan
+	Stale   bool   `json:"stale,omitempty"`    // older than the stale-build limit: rules may be out of date
 }
 
 // Scan describes how the scan ran.
@@ -100,6 +103,9 @@ type Finding struct {
 // Input is everything Build needs.
 type Input struct {
 	Version  string
+	Built    string // build date, or "" when unknown
+	AgeDays  int
+	Stale    bool
 	Host     platform.Facts // already redacted if --redact-paths
 	Scan     Scan
 	Items    []score.Item
@@ -123,7 +129,7 @@ func safe(s string) string { return visible(masker.MaskPath(s)) }
 func Build(in Input) Document {
 	doc := Document{
 		Schema:   Schema,
-		Tool:     Tool{Version: in.Version},
+		Tool:     Tool{Version: in.Version, Built: in.Built, AgeDays: in.AgeDays, Stale: in.Stale},
 		Host:     in.Host,
 		Scan:     in.Scan,
 		Scores:   in.Summary,

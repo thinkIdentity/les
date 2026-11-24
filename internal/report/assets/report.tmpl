@@ -39,6 +39,9 @@
     <div class="small muted" style="margin-top:4px">If you think you've been hit: disconnect, then sign out of all sessions and rotate keys <i>from another device</i>. Tell your employer's security team if work accounts were used here.</div></div>
   </div>
   {{end}}
+  {{if .Doc.Tool.Stale}}
+  <div class="warnbox"><b>Old LES build:</b> this copy was built on {{.Doc.Tool.Built}}, {{.Doc.Tool.AgeDays}} days before this scan. Its rules are fixed when it is built, so it may miss newer secret formats and threats. Get the latest release.</div>
+  {{end}}
   {{if .Doc.Scan.Partial}}
   <div class="warnbox"><b>Incomplete scan:</b> {{if eq .Doc.Scan.StopReason "cancelled"}}it was stopped with Ctrl-C{{else}}the time budget ran out{{end}} before every file was examined. Results cover only what was reached; nothing missed is counted as a pass.</div>
   {{end}}
