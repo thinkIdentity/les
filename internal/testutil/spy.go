@@ -6,6 +6,7 @@ package testutil
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"strings"
 	"sync"
@@ -62,6 +63,12 @@ func (s SpyFS) ReadDir(name string) ([]fs.DirEntry, error) {
 // ReadFile records the call.
 func (s SpyFS) ReadFile(name string, _ int64) ([]byte, error) {
 	s.Calls.add("fs.ReadFile " + name)
+	return nil, ErrSpy
+}
+
+// Open records the call.
+func (s SpyFS) Open(name string, _ int64) (io.ReadCloser, error) {
+	s.Calls.add("fs.Open " + name)
 	return nil, ErrSpy
 }
 

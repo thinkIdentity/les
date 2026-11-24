@@ -7,7 +7,47 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B4 (v0.4.0) is delivered in two PRs. B4a (this section) is the file walker; B4b adds the parsers.
+B5 (v0.5.0) is delivered in two PRs. B5a (this section) is the secrets engine; B5b adds
+the SEC-01…17 checks and the full-pipeline canary test.
+
+### Added (B5a: secrets engine)
+- `internal/secrets` (C10): 49 rules (44 high-confidence provider formats with a fixed
+  prefix, shape or checksum, plus 5 low-confidence generic rules that run only with
+  `--thorough`). Each rule has a keyword prefilter, an RE2 pattern, a `secret_group`
+  that entropy and fingerprints use (09 C11), and an optional checksum (the GitHub token
+  CRC32). Rules are adapted from gitleaks (MIT, see `NOTICE`) and vendor token formats.
+- Streaming scanner: 1 MB chunks with an 8 KB overlap, so a token on a chunk boundary is
+  found exactly once (09 C6); UTF-16LE/BE with or without BOM decoded before scanning
+  (09 C5); binary content skipped; files a check owns read up to 32 MB, generic text up to
+  2 MB, with truncation reported instead of a silent clean pass (09 C4).
+- Evidence builder: class, the rule's constant prefix, length, line and file age only
+  (09 C8); a secret in a file name is masked to `prefix…` (09 C14).
+- Exposure mirror de-duplication (09 C1): each match carries a fingerprint, the first
+  16 bytes of HMAC-SHA256 under a random key that exists only in memory for one run.
+  `Result.Fingerprints` is never serialised, and `model.Fingerprint` refuses to marshal.
+  The mirror counts a secret found in several files once.
+- `env.FS.Open(name, limit)`: streaming, scope-checked reads with the same refusals as
+  `ReadFile`; coverage counts bytes read and a new `truncated` skip reason.
+- Tests: positive and negative cases for every rule from generated samples, prefix and
+  evidence checks, chunk boundaries (including a 4096-bit PEM block), UTF-16, binary,
+  truncation, path masking, a 50-canary no-leak test (raw, base64, hex, URL and UTF-16
+  forms), and a labelled-corpus benchmark (recall 100%, false positives 0% on the
+  generated corpus; target ≥ 90% and ≤ 10%). `FuzzMatcher` checks that streamed and
+  in-memory scans agree; CI fuzzes it for 30 s on every PR.
+
+### Security (B5a)
+- Secret bytes are handled by index only (`FindAllSubmatchIndex`), never converted to a
+  string, and read buffers are pooled and zeroed before reuse (09 C15).
+- `internal/secrets` is held to the check rules: no `os`, `os/exec`, `syscall` or
+  goroutines (gate `TestLayering`, `TestChecksStartNoGoroutines`).
+- New gate `TestRepoHasNoSecrets`: every file in the repository is scanned with the
+  default rules on every test run. It is LES's own pre-release self-scan, and planting a
+  generated key proved it fails.
+- The documentation-example allow-list stores SHA-256 hashes only (09 C12).
+
+## [0.4.0] - B4: file walker and parsers
+
+B4 was delivered in two PRs: B4a (file walker) and B4b (parsers).
 
 ### Added (B4b: parsers)
 - `internal/parsers` (C09), all pure functions on already-read bytes:

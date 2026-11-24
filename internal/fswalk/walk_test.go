@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -310,8 +311,46 @@ func TestFSScoped(t *testing.T) {
 		t.Errorf("placeholder read = %v, want ErrPlaceholder", err)
 	}
 	m := cov.Manifest()
-	if m.FilesContentScanned != 3 || m.Skipped[coverage.SkipPlaceholder] != 1 || len(m.Reads) != 3 {
+	if m.FilesContentScanned != 3 || m.Skipped[coverage.SkipPlaceholder] != 1 || m.Skipped[coverage.SkipTruncated] != 1 || len(m.Reads) != 3 {
 		t.Errorf("coverage = %+v", m)
+	}
+}
+
+// TestFSOpenLimit: streaming reads stop at the limit and say so; a file of
+// exactly the limit is not truncated; bytes read are recorded on Close.
+func TestFSOpenLimit(t *testing.T) {
+	root := tree(t, "ten")
+	p := filepath.Join(root, "ten")
+	if err := os.WriteFile(p, []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cov := coverage.New(false)
+	f := NewFS(root, nil, nil, runtime.GOOS, cov)
+	for _, tc := range []struct {
+		limit int64
+		want  string
+		trunc bool
+	}{{10, "0123456789", false}, {11, "0123456789", false}, {3, "012", true}, {0, "", true}} {
+		r, err := f.Open(p, tc.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(r)
+		if string(b) != tc.want || errors.Is(err, ErrTruncated) != tc.trunc {
+			t.Errorf("limit %d: %q, %v", tc.limit, b, err)
+		}
+		if tc.trunc {
+			if _, err := r.Read(make([]byte, 4)); !errors.Is(err, ErrTruncated) {
+				t.Errorf("limit %d: read after truncation = %v", tc.limit, err)
+			}
+		}
+		r.Close()
+	}
+	if m := cov.Manifest(); m.FilesContentScanned != 4 || m.BytesRead != 23 || m.Skipped[coverage.SkipTruncated] != 2 {
+		t.Errorf("coverage = %+v", m)
+	}
+	if _, err := f.Open(filepath.Join(root, "..", "x"), 1); !errors.Is(err, ErrOutOfScope) {
+		t.Errorf("Open out of scope = %v", err)
 	}
 }
 

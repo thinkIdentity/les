@@ -23,7 +23,7 @@ sends nothing over the network.
 | v0.2.1 | B2 Platform & safe exec | Host facts after consent; allow-listed system tools only; low-impact mode; JSON output | ✅ |
 | v0.3.0 | B3 Report & scoring | Check engine, scoring, HTML report (owner-only), JSON export, first check | ✅ |
 | **v0.4.0** | **B4 File walker & parsers** | **Metadata-only walk with coverage numbers, scoped file access, config/key parsers** | ✅ |
-| v0.5.0 | B5 Secrets engine | The exposure mirror: secrets found, never shown | Next |
+| v0.5.0 | B5 Secrets engine | The exposure mirror: secrets found, never shown | In progress: engine built (B5a), SEC checks next (B5b) |
 | v0.6.0–v0.8.0 | B6–B8 | Developer checks, OS checks | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 
