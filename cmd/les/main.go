@@ -128,7 +128,8 @@ func newEnv(ctx context.Context, plan scope.Plan, progress func(fswalk.Progress)
 	}
 	facts := platform.Detect(ctx, runner, cov)
 	facts.Notes = append(facts.Notes, notes...)
-	e := &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, Cov: cov,
+	e := &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, EnvNames: envNames, Cov: cov,
+		Root: plan.Root, Thorough: plan.Thorough,
 		FS: fswalk.NewFS(plan.Root, systemReads(plan), plan.Exclusions, runtime.GOOS, cov)}
 	if !slices.ContainsFunc(plan.Domains, func(d model.Domain) bool { return slices.Contains(fileDomains, d) }) {
 		return e, nil // e.g. --only os: no walk needed
@@ -152,6 +153,18 @@ func systemReads(plan scope.Plan) []string {
 		m := c.Meta()
 		if slices.Contains(plan.Domains, m.Domain) && slices.Contains(m.OS, runtime.GOOS) {
 			out = append(out, m.Reads...)
+		}
+	}
+	return out
+}
+
+// envNames lists the names of LES's environment variables; values are
+// cut off here and never passed on (SEC-01).
+func envNames() []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		if name, _, ok := strings.Cut(kv, "="); ok && name != "" {
+			out = append(out, name)
 		}
 	}
 	return out
@@ -363,6 +376,9 @@ func printSummary(w io.Writer, doc report.Document, reportPath, jsonPath string)
 	fmt.Fprintf(w, "\nResult      : %s · %d checks: %d fail, %d pass, %d unknown\n", result, len(doc.Findings), counts["fail"], counts["pass"], counts["unknown"])
 	if s.CapReason != "" {
 		fmt.Fprintf(w, "              %s\n", s.CapReason)
+	}
+	if s.Mirror.Available {
+		fmt.Fprintf(w, "Exposure    : %d secret(s) an infostealer could take now (locations in the report; values are never shown)\n", s.Mirror.Total)
 	}
 	fmt.Fprintf(w, "Report      : %s (only you can open it)\n", reportPath)
 	if jsonPath != "" {

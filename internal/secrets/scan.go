@@ -47,7 +47,16 @@ type Options struct {
 
 // Scanner matches the rule set against text. It is safe for concurrent use.
 type Scanner struct {
-	rules []*Rule
+	rules  []*Rule
+	fields []Field
+}
+
+// With returns a copy of s that also runs the given structural detectors
+// (09 C7). The rule set is shared; s itself is unchanged.
+func (s *Scanner) With(fields ...Field) *Scanner {
+	c := *s
+	c.fields = append(slices.Clip(s.fields), fields...)
+	return &c
 }
 
 // New returns a Scanner.
@@ -171,14 +180,18 @@ func (e errReader) Read(p []byte) (int, error) {
 }
 
 type found struct {
-	rule         *Rule
+	rule         *Rule  // set for a pattern match
+	field        *Field // set for a structural match
 	start, end   int
 	gStart, gEnd int
+	line         int
 }
 
 // scanChunk reports the matches in data that start before cut and returns
 // the line number at cut. base is data's offset in the stream and line the
-// line number at data[0].
+// line number at data[0]. A structural (field) match on a line that a
+// pattern already matched is dropped: it is the same secret, and the
+// pattern names its type more precisely.
 func (s *Scanner) scanChunk(data []byte, cut int, base int64, line int, fn func(Match)) int {
 	var fs []found
 	for _, r := range s.rules {
@@ -200,19 +213,42 @@ func (s *Scanner) scanChunk(data []byte, cut int, base int64, line int, fn func(
 			if start >= cut || !accept(r, data[g0:g1]) {
 				continue
 			}
-			fs = append(fs, found{r, start, end, g0, g1})
+			fs = append(fs, found{rule: r, start: start, end: end, gStart: g0, gEnd: g1})
 		}
 	}
-	slices.SortFunc(fs, func(a, b found) int { return a.start - b.start })
+	for i := range s.fields {
+		f := &s.fields[i]
+		for _, ix := range f.re.FindAllSubmatchIndex(data, -1) {
+			g0, g1 := ix[2*f.value], ix[2*f.value+1]
+			if g0 < 0 || g0 >= cut || !f.accept(data, ix) {
+				continue
+			}
+			fs = append(fs, found{field: f, start: g0, end: g1, gStart: g0, gEnd: g1})
+		}
+	}
+	slices.SortStableFunc(fs, func(a, b found) int { return a.start - b.start })
 	pos := 0
+	patternLines := map[int]bool{}
+	for i := range fs {
+		line += bytes.Count(data[pos:fs[i].start], []byte{'\n'})
+		pos = fs[i].start
+		fs[i].line = line
+		if fs[i].rule != nil {
+			patternLines[line] = true
+		}
+	}
 	for _, f := range fs {
-		line += bytes.Count(data[pos:f.start], []byte{'\n'})
-		pos = f.start
-		fn(Match{
-			RuleID: f.rule.ID, Prefix: f.rule.Prefix, Severity: f.rule.Severity, Confidence: f.rule.Confidence, AI: f.rule.AI,
-			Line: line, Offset: base + int64(f.start), Length: f.end - f.start,
-			Fingerprint: Fingerprint(data[f.gStart:f.gEnd]),
-		})
+		m := Match{Line: f.line, Offset: base + int64(f.start), Length: f.end - f.start,
+			Fingerprint: Fingerprint(data[f.gStart:f.gEnd])}
+		switch {
+		case f.rule != nil:
+			m.RuleID, m.Prefix, m.Severity, m.Confidence, m.AI = f.rule.ID, f.rule.Prefix, f.rule.Severity, f.rule.Confidence, f.rule.AI
+		case patternLines[f.line]:
+			continue
+		default:
+			m.RuleID, m.Severity, m.Confidence = f.field.Class, f.field.Severity, High
+		}
+		fn(m)
 	}
 	return line + bytes.Count(data[pos:cut], []byte{'\n'})
 }

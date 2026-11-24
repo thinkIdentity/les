@@ -5,12 +5,15 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.4.0 (increment B4 of 11).** `les` asks for consent, detects
-> basic facts about the computer, walks your home folder **by name and
-> metadata only** (skipping cloud-only files, network drives and protected
-> folders), runs its checks and writes a self-contained **HTML report** that
-> only you can open. Only one check exists so far (OS-00); the secret and
-> developer checks arrive from v0.5.0, so **no file contents are read yet**.
+> **Status: v0.5.0 (increment B5 of 11).** `les` asks for consent, walks
+> your home folder once by name and metadata (skipping cloud-only files,
+> network drives and protected folders), and runs the **17 secret checks**
+> (SEC-01…17): cloud, registry, Git and GitHub CLI credentials, SSH keys,
+> `.env` files, shell start-up files and history, and about 40 token types in
+> your documents. The report shows the **exposure mirror**, the number of
+> secrets an infostealer could take right now, with each secret's place,
+> type and age, **never its value**. Developer and OS checks follow in
+> v0.6.0–v0.8.0.
 > Build plan:
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
@@ -22,9 +25,10 @@ sends nothing over the network.
 | v0.1.0 | B1 Consent & scope | Consent screen, category choice, flags, scan plan | ✅ |
 | v0.2.1 | B2 Platform & safe exec | Host facts after consent; allow-listed system tools only; low-impact mode; JSON output | ✅ |
 | v0.3.0 | B3 Report & scoring | Check engine, scoring, HTML report (owner-only), JSON export, first check | ✅ |
-| **v0.4.0** | **B4 File walker & parsers** | **Metadata-only walk with coverage numbers, scoped file access, config/key parsers** | ✅ |
-| v0.5.0 | B5 Secrets engine | The exposure mirror: secrets found, never shown | In progress: engine built (B5a), SEC checks next (B5b) |
-| v0.6.0–v0.8.0 | B6–B8 | Developer checks, OS checks | Planned |
+| v0.4.0 | B4 File walker & parsers | Metadata-only walk with coverage numbers, scoped file access, config/key parsers | ✅ |
+| **v0.5.0** | **B5 Secrets engine** | **The exposure mirror: 17 secret checks; secrets found and counted once, never shown** | ✅ |
+| v0.6.0 | B6 Developer checks | Supply chain, AI agents & IDE, Git checks | Next |
+| v0.7.0–v0.8.0 | B7–B8 | OS checks (macOS, Linux, Windows) | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 
 ## Get LES
@@ -180,7 +184,10 @@ Every pull request runs these on macOS, Linux and Windows; a failure blocks the 
 | Only you can read the report; it is never half-written | `TestReportFileMode0600`, `TestRestrictToOwner` (reads the Windows ACL back), `TestReportAtomicWrite` |
 | No network code in the binary | `TestNoNetworkPackages`, plus a ban on network imports in all code |
 | Only the Go standard library in the binary | `TestDepsAllowList` (`golang.org/x/sys` is allowed in one Windows test only) |
-| Secret values have nowhere to go | `TestNoValueInEvidence`: the evidence record has a fixed list of fields |
+| Secret values have nowhere to go | `TestNoValueInEvidence`: the evidence record has a fixed list of fields; `TestFingerprintsNeverSerialised` |
+| No secret value appears in any output | `TestCanaryNoLeak`: 52 generated canaries in every kind of file, the environment, a file name and a panic message; the full scan with `--debug --verbose-coverage --json` must not show any of them in raw, base64, hex, URL, HTML, JS or UTF-16 form |
+| Each secret is counted once | `TestDevMessyMirror`, `TestMirrorCountsEachSecretOnce` (per-run keyed fingerprints that exist only in memory) |
+| LES's own source holds no secrets | `TestRepoHasNoSecrets`: every file in the repository is scanned on every test run |
 | Clean architecture | `TestLayering`: imports point downwards; only designated packages may touch the OS |
 
 ## Develop
@@ -192,7 +199,9 @@ go test ./...         # unit tests + security gates
 ./build.sh --all      # 6 targets must build
 ```
 
-Try it on a generated fake home (structure only, no real or secret-shaped data):
+Try it on a generated fake home. Its fake secrets are generated when you run
+`mkhome` (they grant access to nothing and are never stored in the repository);
+`dev-messy` should show an exposure mirror of 7:
 
 ```bash
 go run ./internal/tools/mkhome -persona dev-messy -out /tmp/les-home   # or: clean, compromised
@@ -219,6 +228,7 @@ internal/score/       domain and overall scores, grade, Top 10, exposure mirror
 internal/report/      HTML/JSON report, CSP, owner-only atomic writes
 internal/fswalk/      single metadata-only walk, skip rules, scoped file access
 internal/parsers/     INI, SSH key headers, JSONC, .pth, .env names, plutil JSON, YAML subset
+internal/secrets/     secret rules, streaming matcher, fingerprints, evidence builder
 internal/tools/mkhome generated fake homes for demos (never shipped)
 internal/testutil/    test spies and fakes (never shipped)
 internal/gates/       security gate tests (never shipped)

@@ -22,6 +22,7 @@ import (
 	"github.com/thinkIdentity/les/internal/platform"
 	"github.com/thinkIdentity/les/internal/safeexec"
 	"github.com/thinkIdentity/les/internal/score"
+	"github.com/thinkIdentity/les/internal/testutil"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -69,7 +70,7 @@ func sampleDoc(hostile string) Document {
 	items := []score.Item{
 		{Meta: meta("OS-00", model.OSBaseline, model.Low), Result: model.Result{CheckID: "OS-00", Status: model.Pass, Count: 1,
 			Evidence: []model.Evidence{{Label: "Ubuntu 24.04 (amd64)"}}}},
-		{Meta: meta("SEC-04", model.Secrets, model.High), Result: model.Result{CheckID: "SEC-04", Status: model.Fail, Severity: model.Critical, Count: 3,
+		{Meta: meta("SEC-04", model.Secrets, model.High), Result: model.Result{CheckID: "SEC-04", Status: model.Fail, Severity: model.Critical, Count: 3, Fingerprints: []model.Fingerprint{{1}, {2}, {3}},
 			Evidence: []model.Evidence{{Path: "~/.aws/credentials" + hostile, Line: 2, Class: "aws_long_term_key", Prefix: "AKIA", Length: 20, AgeDays: 412, Label: "dev" + hostile}}}},
 		{Meta: meta("GIT-01", model.Git, model.Low), Result: model.Result{CheckID: "GIT-01", Status: model.Unknown, Reason: "git not installed"}},
 	}
@@ -342,5 +343,30 @@ func TestWriteErrors(t *testing.T) {
 	}
 	if err := WriteAtomic(filepath.Join(dir, "adir"), []byte("x"), restrict); err == nil {
 		t.Error("renaming over a non-empty folder should fail")
+	}
+}
+
+// TestReportMasksSecretsInPaths: a token in a file name is masked wherever
+// the report shows a path, including coverage reads, denials and command
+// lines, even if a check forgot to mask it (09 C13, C14).
+func TestReportMasksSecretsInPaths(t *testing.T) {
+	tok := testutil.FakeSecret("github")
+	p := "/home/u/Downloads/token-" + tok + ".txt"
+	doc := Build(Input{
+		Items: []score.Item{{
+			Meta:   model.CheckMeta{ID: "SEC-14", Title: "x", Domain: model.Secrets, Severity: model.Medium},
+			Result: model.Result{CheckID: "SEC-14", Status: model.Fail, Count: 1, Evidence: []model.Evidence{{Path: "~/Downloads/token-" + tok + ".txt", Label: tok}}},
+		}},
+		Coverage: coverage.Manifest{Reads: []string{p}, Denied: []coverage.Denial{{Path: p}}, Commands: []coverage.Command{{Line: "/usr/bin/plutil " + p}}},
+	})
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(b, []byte(tok[4:])) {
+		t.Errorf("token leaked: %s", b)
+	}
+	if !bytes.Contains(b, []byte("token-ghp_…")) {
+		t.Errorf("masked form missing: %s", b)
 	}
 }

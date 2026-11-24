@@ -7,8 +7,61 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
-B5 (v0.5.0) is delivered in two PRs. B5a (this section) is the secrets engine; B5b adds
-the SEC-01…17 checks and the full-pipeline canary test.
+B5 (v0.5.0) is delivered in two PRs: B5a (secrets engine) and B5b (SEC checks).
+
+### Added (B5b: SEC checks)
+- The 17 secret checks (02 §B), in `internal/checks/common`:
+  - SEC-01: secret-like environment variable names (names only).
+  - SEC-02 and SEC-03: shell start-up files and history (UTF-16 PowerShell history included).
+  - SEC-04: cloud CLIs. A long-term AWS key is Critical and a session key High; a key ID and
+    its secret count as one credential.
+  - SEC-05: package-registry tokens.
+  - SEC-06: `.git-credentials`, `.netrc` and `credential.helper=store`.
+  - SEC-07: the GitHub CLI token.
+  - SEC-08: SSH keys without a passphrase, or RSA below 3072 bits or DSA.
+  - SEC-09: `ForwardAgent` on every host, and host-key checking turned off.
+  - SEC-10: `.env` files with secrets, and whether git ignores them.
+  - SEC-11: documents, code, editor and MCP settings.
+  - SEC-12: local Terraform state.
+  - SEC-13: loose keys and keystores.
+  - SEC-14: password-list file names.
+  - SEC-15: AI-service keys.
+  - SEC-16: crypto-wallet artefacts.
+  - SEC-17: password manager present (Info).
+- Ownership (09 C3): each file category is read by exactly one check. SEC-15 is a *view*
+  (`checks.View`, run by the engine after the other checks) with Info weight, so an AI key
+  is scored once.
+- Structural detectors (09 C7) for secrets with no recognisable shape:
+  - `export NAME=value` (sh, zsh, PowerShell, fish, csh) when the name looks secret;
+  - `_authToken`, docker `auth`, `.netrc` `password`, kube `token`, and URL passwords.
+  They never decode a value. References such as `$(…)`, `${…}`, `op://` and file paths are not
+  reported. A field on a line a pattern already matched is dropped, so it isn't counted twice.
+- The exposure mirror counts distinct fingerprints only. A config weakness (for example
+  `credential.helper=store`) is shown but is not a secret. The terminal summary prints the
+  mirror.
+- `CheckMeta.Timeout`: the file-reading SEC checks get 5 minutes and stop 2 s before the
+  deadline with a partial result instead of being abandoned.
+- `Env.Root`, `Env.Thorough` and `Env.EnvNames` (names only; values are cut off in `cmd/les`).
+- `dev-messy` and `compromised` fake homes get seven generated fake secrets, one of them
+  planted twice; the expected mirror is 7.
+- `testutil.OpenSSHKey` writes OpenSSH keys (real ed25519 from `crypto/ed25519`; RSA and DSA
+  public parts for size checks), with or without a passphrase marker.
+
+### Security (B5b)
+- Full-pipeline canary test (07 B5, 09 C13):
+  - 52 generated canaries are planted in every file type, the environment, a file name, an
+    SSH-config label and a panic message.
+  - The real pipeline runs with `--debug --verbose-coverage --json --thorough`.
+  - No canary may appear in stdout, stderr, the HTML or the JSON report in raw, base64, hex,
+    URL, HTML, JS or UTF-16 form.
+  - The mirror must equal the number of planted secrets exactly.
+- **Found by the canary test:** a token in a file name leaked through the coverage read
+  list (`--verbose-coverage`). The report now masks secrets in every path, command line and
+  label it emits, in one place (`report.Build`), whatever the check did (09 C13, C14).
+- Labels use fixed text, never values read from a file (09 C9).
+- **Found while testing:** treating any value that starts with `/` as a file path would
+  have hidden 1 in 64 random base64 secrets. A path must now have two lowercase-word
+  segments and no `+` or `=`.
 
 ### Added (B5a: secrets engine)
 - `internal/secrets` (C10): 49 rules (44 high-confidence provider formats with a fixed
