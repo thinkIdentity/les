@@ -56,9 +56,8 @@ type Fix struct {
 }
 
 // Mirror is the exposure-mirror number: how many secrets an infostealer
-// could take now. Available is false when no secrets check ran. A result
-// with Fingerprints contributes its distinct secrets not already counted by
-// an earlier check (09 C1); one without contributes its Count.
+// could take now: the number of distinct secret fingerprints in failed
+// secrets results (09 C1). Available is false when no secrets check ran.
 type Mirror struct {
 	Available bool           `json:"available"`
 	Total     int            `json:"total"`
@@ -125,22 +124,26 @@ func Compute(items []Item, selected []model.Domain) Summary {
 		}
 		if it.Meta.Domain == model.Secrets {
 			s.Mirror.Available = true
-			if it.Result.Status == model.Fail && it.Meta.ID != "SEC-01" { // SEC-01 lists variable names only (README-Architecture §10)
-				if s.Mirror.ByCheck == nil {
-					s.Mirror.ByCheck = map[string]int{}
-				}
-				n := it.Result.Count
-				if len(it.Result.Fingerprints) > 0 {
-					n = 0 // count each secret once across files and checks (09 C1)
-					for _, fp := range it.Result.Fingerprints {
-						if !mirrorSeen[fp] {
-							mirrorSeen[fp] = true
-							n++
-						}
+			if it.Result.Status == model.Fail {
+				// A finding is a secret exactly when it has a fingerprint.
+				// Config weaknesses (credential.helper=store), names of
+				// environment variables (SEC-01) and views (SEC-15) have
+				// none, and each secret is counted once across files and
+				// checks (09 C1).
+				n := 0
+				for _, fp := range it.Result.Fingerprints {
+					if !mirrorSeen[fp] {
+						mirrorSeen[fp] = true
+						n++
 					}
 				}
-				s.Mirror.ByCheck[it.Meta.ID] += n
-				s.Mirror.Total += n
+				if n > 0 {
+					if s.Mirror.ByCheck == nil {
+						s.Mirror.ByCheck = map[string]int{}
+					}
+					s.Mirror.ByCheck[it.Meta.ID] += n
+					s.Mirror.Total += n
+				}
 			}
 		}
 	}

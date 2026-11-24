@@ -285,8 +285,8 @@ func TestRealNewEnvWalks(t *testing.T) {
 			t.Errorf("the walk read a file in the scan folder: %s", r)
 		}
 	}
-	if b, err := e.FS.ReadFile(filepath.Join(home, ".zshrc"), 100); err != nil || len(b) == 0 {
-		t.Errorf("scoped FS read in scan folder: %q %v", b, err)
+	if b, err := e.FS.ReadFile(filepath.Join(home, ".zshrc"), 1<<20); err != nil || len(b) == 0 {
+		t.Errorf("scoped FS read in scan folder: %d bytes, %v", len(b), err) // never print content: it holds generated fake secrets
 	}
 	if _, err := e.FS.ReadFile(filepath.Join(t.TempDir(), "x"), 100); !errors.Is(err, fswalk.ErrOutOfScope) {
 		t.Errorf("read outside scan folder = %v", err)

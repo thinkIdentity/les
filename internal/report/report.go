@@ -33,6 +33,7 @@ import (
 	"github.com/thinkIdentity/les/internal/model"
 	"github.com/thinkIdentity/les/internal/platform"
 	"github.com/thinkIdentity/les/internal/score"
+	"github.com/thinkIdentity/les/internal/secrets"
 )
 
 // Schema identifies the report format.
@@ -107,6 +108,16 @@ type Input struct {
 	GOOS     string // which fix text to show
 }
 
+// masker finds secrets in text the report shows (paths, command lines,
+// labels), with every rule including the low-confidence ones.
+var masker = secrets.New(secrets.Options{Thorough: true})
+
+// safe prepares file-derived text for the report: any secret in it (a token
+// in a file name, 09 C14) is masked to its prefix, then invisible and bidi
+// characters are made visible. Every path the report emits passes through
+// here, so a check that forgets to mask cannot leak (09 C13).
+func safe(s string) string { return visible(masker.MaskPath(s)) }
+
 // Build assembles the document. Findings are ordered by status (fail,
 // unknown, pass, n/a), then severity, then ID.
 func Build(in Input) Document {
@@ -126,17 +137,21 @@ func Build(in Input) Document {
 	h.Hostname, h.User, h.Home, h.OSName, h.OSVersion, h.Build = visible(h.Hostname), visible(h.User), visible(h.Home), visible(h.OSName), visible(h.OSVersion), visible(h.Build)
 	doc.Coverage.Denied = slices.Clone(doc.Coverage.Denied)
 	for i := range doc.Coverage.Denied {
-		doc.Coverage.Denied[i].Path = visible(doc.Coverage.Denied[i].Path)
+		doc.Coverage.Denied[i].Path = safe(doc.Coverage.Denied[i].Path)
 	}
 	doc.Coverage.Commands = slices.Clone(doc.Coverage.Commands)
 	for i := range doc.Coverage.Commands {
-		doc.Coverage.Commands[i].Line = visible(doc.Coverage.Commands[i].Line)
+		doc.Coverage.Commands[i].Line = safe(doc.Coverage.Commands[i].Line)
+	}
+	doc.Coverage.Reads = slices.Clone(doc.Coverage.Reads)
+	for i := range doc.Coverage.Reads {
+		doc.Coverage.Reads[i] = safe(doc.Coverage.Reads[i])
 	}
 	for _, it := range in.Items {
 		m, r := it.Meta, it.Result
 		ev := slices.Clone(r.Evidence)
 		for i := range ev {
-			ev[i].Path, ev[i].Label, ev[i].Class, ev[i].Prefix = visible(ev[i].Path), visible(ev[i].Label), visible(ev[i].Class), visible(ev[i].Prefix)
+			ev[i].Path, ev[i].Label, ev[i].Class, ev[i].Prefix = safe(ev[i].Path), safe(ev[i].Label), visible(ev[i].Class), visible(ev[i].Prefix)
 		}
 		doc.Findings = append(doc.Findings, Finding{
 			ID: m.ID, Title: m.Title, Domain: string(m.Domain),

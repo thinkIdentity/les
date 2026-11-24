@@ -24,6 +24,15 @@ type Check interface {
 	Run(ctx context.Context, e *env.Env) model.Result
 }
 
+// View is a check derived from other checks' results instead of from the
+// system, for example SEC-15 (AI-service keys found by the secret checks).
+// It counts a finding once without scanning twice (09 C3). The engine calls
+// Derive after every other selected check has finished; Run is never called.
+type View interface {
+	Check
+	Derive(results []model.Result) model.Result
+}
+
 var (
 	mu       sync.Mutex
 	registry = map[string]Check{}
