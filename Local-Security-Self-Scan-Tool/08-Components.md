@@ -148,7 +148,7 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | `/usr/bin/systemctl` (or `/bin/systemctl`) | `is-active <fixed unit>`, `--user list-unit-files --no-pager` | OS-02/13/14/18, PER-06 | No |
 | `/usr/bin/mokutil` | `--sb-state` | OS-06 | No |
 | `/usr/bin/id` | `-Gn` | OS-10 | No |
-| `/usr/bin/gsettings` | `get <fixed schema> <fixed key>` | OS-11 | No |
+| `/usr/bin/gsettings` | `get <fixed schema> <fixed key>` (screen lock, session idle, proxy mode) | OS-11, NET-04 | No |
 | `/usr/bin/crontab` | `-l` | PER-06 | No |
 | `/usr/bin/getenforce` | (none) | OS-16 | No |
 | `/usr/sbin/aa-status` | `--enabled` | OS-16 | **Yes** (fallback: `/sys/module/apparmor`) |

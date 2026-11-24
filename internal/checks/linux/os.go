@@ -7,9 +7,11 @@ package linux
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,16 +46,26 @@ func meta(id, title string, sev model.Severity, step int, why, fix string, effor
 func cmds(ids ...model.CommandID) []model.CommandID { return ids }
 
 const (
-	osRelease   = "/etc/os-release"
-	ufwConf     = "/etc/ufw/ufw.conf"
-	ufwDefaults = "/etc/default/ufw"
-	aptPeriodic = "/etc/apt/apt.conf.d/20auto-upgrades"
-	appArmorOn  = "/sys/module/apparmor/parameters/enabled"
-	efiDir      = "/sys/firmware/efi"
-	secureBoot  = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+	osRelease    = "/etc/os-release"
+	osReleaseLib = "/usr/lib/os-release" // the real file: /etc/os-release is usually a symlink to it, and the scoped FS never follows symlinks
+	ufwConf      = "/etc/ufw/ufw.conf"
+	ufwDefaults  = "/etc/default/ufw"
+	aptPeriodic  = "/etc/apt/apt.conf.d/20auto-upgrades"
+	appArmorOn   = "/sys/module/apparmor/parameters/enabled"
+	efiDir       = "/sys/firmware/efi"
+	secureBoot   = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 )
 
 var updateLogs = []string{"/var/log/apt/history.log", "/var/log/dpkg.log", "/var/log/dnf.rpm.log", "/var/log/dnf.log", "/var/log/pacman.log"}
+
+// logReads are the update logs and their first rotation (".1", ".1.gz").
+var logReads = func() []string {
+	var out []string
+	for _, l := range updateLogs {
+		out = append(out, l, l+".1", l+".1.gz")
+	}
+	return out
+}()
 
 func init() {
 	register(meta("OS-01", "Root file system is encrypted", model.Critical, 4,
@@ -83,11 +95,11 @@ func init() {
 	register(meta("OS-08", "System updated recently", model.High, 3,
 		"Each month without updates leaves more published holes open.",
 		"Install updates: `sudo apt update && sudo apt upgrade` or `sudo dnf upgrade`.", 20,
-		nil, "CIS Linux 1.9"), updateLogs, os08)
+		nil, "CIS Linux 1.9"), logReads, os08)
 	register(meta("OS-09", "Distribution version still gets security updates", model.High, 3,
 		"A release past its end of life gets no more security fixes.",
 		"Upgrade to a supported release (for example `sudo do-release-upgrade` on Ubuntu).", 90,
-		nil, "Support table "+oskit.SupportTableDate), []string{osRelease}, os09)
+		nil, "Support table "+oskit.SupportTableDate), []string{osRelease, osReleaseLib}, os09)
 	register(meta("OS-10", "Daily account is not an administrator", model.Medium, 3,
 		"Malware runs with your rights; with sudo rights a single password prompt gives it the whole machine.",
 		"Use a separate account for administration, or at least keep sudo's password prompt (no NOPASSWD rules).", 15,
@@ -287,11 +299,18 @@ func lastUpdate(e *env.Env) (time.Time, string) {
 			last, src = t, from
 		}
 	}
-	for _, p := range updateLogs {
+	for _, p := range logReads {
 		b, ok := oskit.ReadSmall(e, p)
 		if !ok {
 			continue
 		}
+		if strings.HasSuffix(p, ".gz") {
+			if b = gunzip(b); b == nil {
+				continue
+			}
+			p = strings.TrimSuffix(p, ".gz")
+		}
+		p = strings.TrimSuffix(p, ".1")
 		switch {
 		case strings.HasSuffix(p, "history.log"):
 			for _, m := range aptStart.FindAllSubmatch(b, -1) {
@@ -339,6 +358,9 @@ func os08(_ context.Context, e *env.Env) model.Result {
 
 func os09(_ context.Context, e *env.Env) model.Result {
 	b, ok := oskit.ReadSmall(e, osRelease)
+	if !ok {
+		b, ok = oskit.ReadSmall(e, osReleaseLib)
+	}
 	if !ok {
 		return oskit.Unknown("OS-09", "/etc/os-release could not be read")
 	}
@@ -449,4 +471,21 @@ func os17(_ context.Context, e *env.Env) model.Result {
 		return oskit.Unknown("OS-17", "could not check for Docker, Podman or Flatpak: "+err.Error())
 	}
 	return oskit.Fail("OS-17", 0, "no_sandbox", "no Docker, Podman or Flatpak found (informational)")
+}
+
+// maxLog caps a decompressed rotated log, so a hostile .gz can't fill memory.
+const maxLog = 16 << 20
+
+// gunzip decompresses a rotated log, or returns nil.
+func gunzip(b []byte) []byte {
+	r, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil
+	}
+	defer r.Close()
+	out, err := io.ReadAll(io.LimitReader(r, maxLog))
+	if err != nil && len(out) == 0 {
+		return nil
+	}
+	return out
 }

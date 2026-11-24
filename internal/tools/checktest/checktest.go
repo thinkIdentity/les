@@ -33,6 +33,9 @@ type Case struct {
 	Files map[string]string              // absolute system paths → content
 	Mod   map[string]time.Time           // optional modification times
 	Facts platform.Facts
+	Root  string            // the scan folder (home), for checks that read under it
+	Env   map[string]string // environment variables
+	FSErr bool              // file access answers every call with an error (not "does not exist")
 	Want  model.Status
 	Then  func(t *testing.T, r model.Result)
 }
@@ -82,9 +85,13 @@ func Run(t *testing.T, goos string, cases []Case) {
 			}
 			calls := &testutil.Calls{}
 			e := &env.Env{
-				Facts: facts, Clock: testutil.FixedClock{T: Now},
-				Run: testutil.FakeRunner{Results: c.Cmds, Calls: calls},
-				FS:  testutil.MapFS{Files: c.Files, ModTimes: c.Mod},
+				Facts: facts, Clock: testutil.FixedClock{T: Now}, Root: c.Root,
+				Run:    testutil.FakeRunner{Results: c.Cmds, Calls: calls},
+				FS:     testutil.MapFS{Files: c.Files, ModTimes: c.Mod},
+				Getenv: func(n string) (string, bool) { v, ok := c.Env[n]; return v, ok },
+			}
+			if c.FSErr {
+				e.FS = testutil.SpyFS{Calls: &testutil.Calls{}}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

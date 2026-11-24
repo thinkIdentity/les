@@ -1,7 +1,10 @@
 package linux
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/thinkIdentity/les/internal/checks"
@@ -56,6 +59,7 @@ func cases(t *testing.T) []checktest.Case {
 
 		{Check: "OS-04", Name: "ClamAV", Files: map[string]string{"/usr/bin/clamscan": ""}, Want: model.Pass},
 		{Check: "OS-04", Name: "none", Files: map[string]string{"/usr/bin/ls": ""}, Want: model.Fail, Then: sev(0)},
+		{Check: "OS-04", Name: "file access fails", FSErr: true, Want: model.Unknown},
 
 		{Check: "OS-06", Name: "on", Cmds: cmdMap{"linux.mokutil.sbstate": rec("mokutil_on.txt")}, Want: model.Pass},
 		{Check: "OS-06", Name: "off", Cmds: cmdMap{"linux.mokutil.sbstate": rec("mokutil_off.txt")}, Want: model.Fail},
@@ -78,12 +82,16 @@ func cases(t *testing.T) []checktest.Case {
 		{Check: "OS-08", Name: "dnf 84 days ago", Files: map[string]string{"/var/log/dnf.rpm.log": file("dnf.rpm.log")}, Want: model.Fail, Then: sev(model.High)},
 		{Check: "OS-08", Name: "dpkg log, 20 days", Files: map[string]string{"/var/log/dpkg.log": "2026-11-04 08:00:00 upgrade bash:amd64 5.2-1 5.2-2\n2026-11-04 08:00:01 status installed bash:amd64 5.2-2\n"},
 			Want: model.Fail, Then: sev(model.Medium)},
-		{Check: "OS-08", Name: "logs rotated", Files: map[string]string{"/var/log/apt/history.log": ""}, Want: model.Unknown},
+		{Check: "OS-08", Name: "rotated plain", Files: map[string]string{"/var/log/apt/history.log": "", "/var/log/apt/history.log.1": file("apt_history.log")}, Want: model.Pass},
+		{Check: "OS-08", Name: "rotated gzip", Files: map[string]string{"/var/log/apt/history.log": "", "/var/log/apt/history.log.1.gz": gz(file("apt_history.log"))}, Want: model.Pass},
+		{Check: "OS-08", Name: "corrupt gzip", Files: map[string]string{"/var/log/dpkg.log.1.gz": "\x1f\x8bnot gzip"}, Want: model.Unknown},
+		{Check: "OS-08", Name: "logs rotated away", Files: map[string]string{"/var/log/apt/history.log": ""}, Want: model.Unknown},
 
 		{Check: "OS-09", Name: "Ubuntu 24.04", Files: map[string]string{osRelease: file("os-release_ubuntu2404.txt")}, Want: model.Pass},
 		{Check: "OS-09", Name: "Ubuntu 20.04 ended", Files: map[string]string{osRelease: file("os-release_ubuntu2004.txt")}, Want: model.Fail},
 		{Check: "OS-09", Name: "Arch is rolling", Files: map[string]string{osRelease: file("os-release_arch.txt")}, Want: model.Pass},
 		{Check: "OS-09", Name: "not in the table", Files: map[string]string{osRelease: file("os-release_other.txt")}, Want: model.Unknown},
+		{Check: "OS-09", Name: "/etc/os-release is a symlink: /usr/lib/os-release", Files: map[string]string{osReleaseLib: file("os-release_ubuntu2404.txt")}, Want: model.Pass},
 		{Check: "OS-09", Name: "no os-release", Want: model.Unknown},
 
 		{Check: "OS-10", Name: "sudo group", Cmds: cmdMap{"linux.id.groups": rec("id_sudo.txt")}, Want: model.Fail},
@@ -114,6 +122,7 @@ func cases(t *testing.T) []checktest.Case {
 
 		{Check: "OS-17", Name: "podman", Files: map[string]string{"/usr/bin/podman": ""}, Want: model.Pass},
 		{Check: "OS-17", Name: "none", Files: map[string]string{"/usr/bin/ls": ""}, Want: model.Fail},
+		{Check: "OS-17", Name: "file access fails", FSErr: true, Want: model.Unknown},
 	}
 }
 
@@ -141,10 +150,8 @@ func TestLinuxFileChecksWithoutFS(t *testing.T) {
 }
 
 func TestLinuxOSFixturesComplete(t *testing.T) {
-	cs := cases(t)
-	// OS-04, OS-16 and OS-17 are Unknown only without file access (TestLinuxFileChecksWithoutFS).
-	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline}, cs, map[string][]model.Status{
-		"OS-04": {model.Unknown}, "OS-17": {model.Unknown}})
+	checktest.RequireFixtures(t, goos, []model.Domain{model.OSBaseline, model.Persistence, model.Network}, append(cases(t), perNetCases(t)...),
+		map[string][]model.Status{"PER-09": {model.Fail}, "NET-06": {model.Fail}}) // inventories never fail
 }
 
 func checktestFor(id string) []checks.Check {
@@ -169,11 +176,27 @@ func TestLinuxDoubtIsNotFailure(t *testing.T) {
 	e := &env.Env{Facts: platform.Facts{OS: goos}, Clock: testutil.FixedClock{T: checktest.Now},
 		FS: testutil.SpyFS{Calls: &testutil.Calls{}}, Run: testutil.SpyRunner{Calls: &testutil.Calls{}}}
 	for _, c := range checks.For(goos) {
-		if c.Meta().Domain != model.OSBaseline || len(c.Meta().OS) > 1 {
+		if len(c.Meta().OS) > 1 { // every check of this OS package, all domains
 			continue
 		}
-		if r := c.Run(t.Context(), e); r.Status == model.Fail {
+		r := c.Run(t.Context(), e)
+		if r.Status == model.Fail {
 			t.Errorf("%s reported Fail when nothing could be read: %+v", c.Meta().ID, r.Evidence)
+		}
+		// Nor a Pass: "nothing found" from a scan that could not look is a false all-clear.
+		if r.Status == model.Pass && !slices.Contains(passWithoutReading, c.Meta().ID) {
+			t.Errorf("%s reported Pass when nothing could be read: %+v", c.Meta().ID, r.Evidence)
 		}
 	}
 }
+
+func gz(s string) string {
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	w.Write([]byte(s))
+	w.Close()
+	return b.String()
+}
+
+// passWithoutReading are checks that legitimately decide without reading files or running commands.
+var passWithoutReading = []string(nil)
