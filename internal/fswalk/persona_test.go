@@ -43,7 +43,7 @@ func TestWalkPersonas(t *testing.T) {
 				if m.Skipped[coverage.SkipSizeCap] != 1 || m.Skipped[reasonPrivacy] == 0 || m.Skipped[reasonHeavy] == 0 {
 					t.Errorf("skipped = %v", m.Skipped)
 				}
-				if len(ix.Files(CatIDE)) != 2 || len(ix.Files(CatPasswordName)) != 1 || len(ix.Files(CatAgentRules)) != 1 {
+				if len(ix.Files(CatIDE)) != 4 || len(ix.Files(CatPasswordName)) != 1 || len(ix.Files(CatAgentRules)) != 1 {
 					t.Errorf("counts = %v", ix.Counts())
 				}
 			}
