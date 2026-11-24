@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildHome(t *testing.T) {
@@ -52,5 +53,27 @@ func TestPersonasHaveNoSecretShapedStrings(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestMapFSSeparators: fixture paths match whatever separators they use, on
+// every OS (the Windows runner once disagreed with macOS and Linux).
+func TestMapFSSeparators(t *testing.T) {
+	m := MapFS{Files: map[string]string{`C:\Windows\System32\x.exe`: "a", "/etc/hosts": "b"},
+		ModTimes: map[string]time.Time{`C:\Windows\System32\x.exe`: time.Unix(10, 0)}}
+	for _, p := range []string{`C:\Windows\System32\x.exe`, "C:/Windows/System32/x.exe", `C:\Windows\System32\.\x.exe`} {
+		fi, err := m.Stat(p)
+		if err != nil || fi.ModTime().Unix() != 10 {
+			t.Errorf("Stat(%q) = %v, %v", p, fi, err)
+		}
+		if b, err := m.ReadFile(p, 10); err != nil || string(b) != "a" {
+			t.Errorf("ReadFile(%q) = %q, %v", p, b, err)
+		}
+	}
+	if l, err := m.ReadDir(`C:\Windows`); err != nil || len(l) != 1 || l[0].Name() != "System32" || !l[0].IsDir() {
+		t.Errorf("ReadDir = %v, %v", l, err)
+	}
+	if _, err := m.Stat(`C:\Windows\nope`); err == nil {
+		t.Error("missing file found")
 	}
 }

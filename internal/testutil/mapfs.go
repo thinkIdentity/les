@@ -4,7 +4,6 @@ import (
 	"io"
 	"io/fs"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +17,33 @@ type MapFS struct {
 	ModTimes map[string]time.Time // optional; default the zero time
 }
 
-func (m MapFS) key(name string) string { return path.Clean(filepath.ToSlash(name)) }
+// key normalises a path the same way on every OS: "\" and "/" are both
+// separators. (filepath.ToSlash converts only on Windows, so a fixture key
+// "C:\Windows\x" would match on one runner and not on another.)
+func (m MapFS) key(name string) string { return path.Clean(strings.ReplaceAll(name, `\`, "/")) }
+
+// file returns the content stored under a path, whatever separators the
+// fixture used for it.
+func (m MapFS) file(k string) (string, bool) {
+	if c, ok := m.Files[k]; ok {
+		return c, true
+	}
+	for p, c := range m.Files {
+		if m.key(p) == k {
+			return c, true
+		}
+	}
+	return "", false
+}
+
+func (m MapFS) mod(k string) time.Time {
+	for p, t := range m.ModTimes {
+		if m.key(p) == k {
+			return t
+		}
+	}
+	return time.Time{}
+}
 
 type mapInfo struct {
 	name string
@@ -41,7 +66,7 @@ func (i mapInfo) Mode() fs.FileMode {
 
 func (m MapFS) isDir(k string) bool {
 	for p := range m.Files {
-		if strings.HasPrefix(p, k+"/") {
+		if strings.HasPrefix(m.key(p), k+"/") {
 			return true
 		}
 	}
@@ -51,11 +76,11 @@ func (m MapFS) isDir(k string) bool {
 // Stat returns metadata for a file or implicit folder.
 func (m MapFS) Stat(name string) (fs.FileInfo, error) {
 	k := m.key(name)
-	if c, ok := m.Files[k]; ok {
-		return mapInfo{name: path.Base(k), size: int64(len(c)), mod: m.ModTimes[k]}, nil
+	if c, ok := m.file(k); ok {
+		return mapInfo{name: path.Base(k), size: int64(len(c)), mod: m.mod(k)}, nil
 	}
 	if m.isDir(k) {
-		return mapInfo{name: path.Base(k), dir: true, mod: m.ModTimes[k]}, nil
+		return mapInfo{name: path.Base(k), dir: true, mod: m.mod(k)}, nil
 	}
 	return nil, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrNotExist}
 }
@@ -69,7 +94,7 @@ func (m MapFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	seen := map[string]bool{}
 	var out []fs.DirEntry
 	for p := range m.Files {
-		rest, ok := strings.CutPrefix(p, k+"/")
+		rest, ok := strings.CutPrefix(m.key(p), k+"/")
 		if !ok {
 			continue
 		}
@@ -87,7 +112,7 @@ func (m MapFS) ReadDir(name string) ([]fs.DirEntry, error) {
 
 // ReadFile returns at most limit bytes of a file.
 func (m MapFS) ReadFile(name string, limit int64) ([]byte, error) {
-	c, ok := m.Files[m.key(name)]
+	c, ok := m.file(m.key(name))
 	if !ok {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
