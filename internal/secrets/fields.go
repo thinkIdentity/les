@@ -61,6 +61,13 @@ var (
 		NewField("secret_assignment", model.High,
 			`(?m)(?:^|[\s;])(?:set[ \t]+-[A-Za-z]+|setenv)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+["']?([^\s"';]+)`, 2, 1, 8),
 	}
+	// JSONAssignments finds secrets under secret-like keys in JSON configs
+	// ("env": {"GITHUB_TOKEN": "…"} in MCP and agent settings). Use it only
+	// for configuration files: in general JSON (translations) a key such as
+	// "password" usually holds a label, not a secret.
+	JSONAssignments = []Field{
+		NewField("secret_assignment", model.High, `"([A-Za-z_][A-Za-z0-9_.-]*)"[ \t]*:[ \t]*"([^"\s]+)"`, 2, 1, 8),
+	}
 	// URLCredentials finds a password in a URL (https://user:pass@host),
 	// as stored by `git credential-store` and in pip index URLs.
 	URLCredentials = NewField("url_credentials", model.High, `[a-z][a-z0-9+.-]{1,20}://[^\s:/@"']*:([^\s/@"']+)@`, 1, 0, 3)
@@ -90,7 +97,7 @@ func (f *Field) accept(data []byte, ix []int) bool {
 		if n0 < 0 || !SecretLikeName(string(data[n0:n1])) { // a variable name, not secret material
 			return false
 		}
-		if Entropy(v) < 2.5 { // "true", "1234567890", "localhost" …
+		if Entropy(v) < 2.5 || wordLike(v) { // "true", "1234567890", "localhost", "Password" …
 			return false
 		}
 	}
@@ -122,6 +129,20 @@ func looksLikePath(v []byte) bool {
 		}
 	}
 	return words >= 2
+}
+
+// wordLike reports whether v is a plain word: letters only, all lower case
+// or capitalised ("password", "Password", "changeit"). Such values under a
+// secret-like name are labels or placeholders; real secrets mix in digits,
+// symbols or random case.
+func wordLike(v []byte) bool {
+	for i, c := range v {
+		lowerC := c >= 'a' && c <= 'z'
+		if !(lowerC || i == 0 && c >= 'A' && c <= 'Z') {
+			return false
+		}
+	}
+	return len(v) > 0
 }
 
 // secretWords mark a variable name as holding a secret when they are a

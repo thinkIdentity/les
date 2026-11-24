@@ -117,13 +117,23 @@ func (sec11) Run(ctx context.Context, e *env.Env) model.Result {
 		ms, _, _ := s.scan(ent, secrets.TextLimit)
 		s.addMatches(ent, ms)
 	}
+	patterns := s.sc
+	ide := map[string]bool{}
+	for _, x := range e.Index.Files(fswalk.CatIDE) {
+		ide[x.Path] = true
+	}
 	for _, ent := range s.entries(fswalk.CatIDE, fswalk.CatAgentRules, fswalk.CatGitConfig, fswalk.CatPasswordName) {
 		if s.stop() {
 			break
 		}
+		s.sc = patterns
+		if ide[ent.Path] && strings.HasSuffix(strings.ToLower(ent.Rel), ".json") {
+			s.sc = patterns.With(secrets.JSONAssignments...) // agent and editor configs: secrets under secret-like keys
+		}
 		ms, _, _ := s.scan(ent, secrets.OwnedLimit)
 		s.addMatches(ent, ms)
 	}
+	s.sc = patterns
 	return s.result()
 }
 

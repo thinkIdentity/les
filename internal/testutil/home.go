@@ -39,7 +39,9 @@ var messyFiles = map[string]string{
 	".aws/config":                        "[default]\nregion = eu-west-1\n",
 	".claude/settings.json":              "{\"permissions\": {\"defaultMode\": \"bypassPermissions\"}}\n",
 	"projects/app/.vscode/settings.json": "{\"security.workspace.trust.enabled\": false}\n",
-	"projects/app/CLAUDE.md":             "# Project notes\n",
+	"Library/Application Support/Code/User/settings.json": "{\"security.workspace.trust.enabled\": false}\n", // AIA-02 (user level)
+	".cursor/mcp.json":       "{\"mcpServers\": {\"fs\": {\"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/\"]}}}\n", // AIA-04
+	"projects/app/CLAUDE.md": "# Project notes\n",
 	".venvs/tool/lib/python3.12/site-packages/example.pth":   "/opt/example\n",
 	".venvs/tool/lib/python3.12/site-packages/zz_helper.pth": "import os\n", // SUP-06: owned by no package (compromise signal)
 	"projects/app/node_modules/dep/package.json":             "{\"name\": \"dep\"}\n",

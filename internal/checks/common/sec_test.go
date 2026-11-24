@@ -497,12 +497,22 @@ func TestDevMessyAttackChain(t *testing.T) {
 	sys := filepath.Join(t.TempDir(), "sys")
 	hermetic(t, sys)
 	e := walkEnv(t, root)
-	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: runtime.GOOS, Domains: []model.Domain{model.Secrets, model.SupplyChain}})
+	domains := []model.Domain{model.Secrets, model.SupplyChain, model.AIAgents}
+	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: runtime.GOOS, Domains: domains})
+	failed := map[string]bool{}
+	for _, o := range outs {
+		failed[o.Meta.ID] = o.Result.Status == model.Fail
+	}
+	for _, id := range []string{"AIA-02", "AIA-03", "AIA-04", "AIA-06"} {
+		if !failed[id] {
+			t.Errorf("%s should fail on dev-messy", id)
+		}
+	}
 	var items []score.Item
 	for _, o := range outs {
 		items = append(items, score.Item{Meta: o.Meta, Result: o.Result})
 	}
-	s := score.Compute(items, []model.Domain{model.Secrets, model.SupplyChain})
+	s := score.Compute(items, domains)
 	if !slices.Equal(s.Indicators, []string{"SUP-06"}) {
 		t.Errorf("indicators = %v, want [SUP-06]", s.Indicators)
 	}
