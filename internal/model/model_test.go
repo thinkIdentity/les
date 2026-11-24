@@ -219,3 +219,19 @@ func TestSanitizeLabel(t *testing.T) {
 		}
 	}
 }
+
+// TestFingerprintsNeverSerialised: fingerprints stay in memory (09 C1).
+func TestFingerprintsNeverSerialised(t *testing.T) {
+	fp := Fingerprint{0xAB, 0xCD, 0xEF}
+	r := Result{CheckID: "SEC-02", Status: Fail, Count: 1, Fingerprints: []Fingerprint{fp}}
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); strings.Contains(strings.ToLower(s), "fingerprint") || strings.Contains(s, "q83v") || strings.Contains(strings.ToLower(s), "abcdef") {
+		t.Errorf("fingerprint leaked into JSON: %s", s)
+	}
+	if _, err := json.Marshal(struct{ F Fingerprint }{fp}); err == nil {
+		t.Error("a Fingerprint marshalled through a struct without json:\"-\"")
+	}
+}

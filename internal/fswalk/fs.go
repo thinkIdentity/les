@@ -87,6 +87,18 @@ func (f *FS) ReadDir(name string) ([]fs.DirEntry, error) {
 // first limit bytes and ErrTruncated. Symlinks, non-regular files and cloud
 // placeholders are refused before the file is opened.
 func (f *FS) ReadFile(name string, limit int64) ([]byte, error) {
+	r, err := f.Open(name, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
+}
+
+// Open opens name for streaming reads of at most limit bytes, with the same
+// refusals as ReadFile. Reading past limit returns ErrTruncated (recorded in
+// coverage as "truncated"). The bytes actually read are recorded on Close.
+func (f *FS) Open(name string, limit int64) (io.ReadCloser, error) {
 	p, err := f.check(name)
 	if err != nil {
 		return nil, err
@@ -110,20 +122,50 @@ func (f *FS) ReadFile(name string, limit int64) ([]byte, error) {
 		f.denied(p, err)
 		return nil, err
 	}
-	defer file.Close()
 	if after, err := file.Stat(); err != nil || !os.SameFile(before, after) {
+		file.Close()
 		return nil, fmt.Errorf("%w: %s changed while being opened", ErrNotRegular, p)
 	}
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil {
-		return nil, err
+	return &limitedFile{f: file, path: p, left: limit, cov: f.cov}, nil
+}
+
+// limitedFile reads at most left bytes and reports a longer file as
+// truncated instead of silently stopping.
+type limitedFile struct {
+	f         *os.File
+	path      string
+	left, n   int64
+	truncated bool
+	cov       *coverage.Recorder
+}
+
+func (l *limitedFile) Read(p []byte) (int, error) {
+	if l.truncated {
+		return 0, fmt.Errorf("%w: %s", ErrTruncated, l.path)
 	}
-	if int64(len(data)) > limit {
-		data = data[:limit]
-		err = fmt.Errorf("%w: %s", ErrTruncated, p)
+	if l.left <= 0 {
+		var one [1]byte
+		if n, _ := l.f.Read(one[:]); n > 0 {
+			l.truncated = true
+			return 0, fmt.Errorf("%w: %s", ErrTruncated, l.path)
+		}
+		return 0, io.EOF
 	}
-	f.cov.Read(p, int64(len(data)))
-	return data, err
+	if int64(len(p)) > l.left {
+		p = p[:l.left]
+	}
+	n, err := l.f.Read(p)
+	l.left -= int64(n)
+	l.n += int64(n)
+	return n, err
+}
+
+func (l *limitedFile) Close() error {
+	l.cov.Read(l.path, l.n)
+	if l.truncated {
+		l.cov.Skip(l.path, coverage.SkipTruncated)
+	}
+	return l.f.Close()
 }
 
 func (f *FS) denied(p string, err error) {

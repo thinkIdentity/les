@@ -56,8 +56,9 @@ type Fix struct {
 }
 
 // Mirror is the exposure-mirror number: how many secrets an infostealer
-// could take now. Available is false when no secrets check ran. (B5 adds
-// fingerprint de-duplication across files, 09 C1.)
+// could take now. Available is false when no secrets check ran. A result
+// with Fingerprints contributes its distinct secrets not already counted by
+// an earlier check (09 C1); one without contributes its Count.
 type Mirror struct {
 	Available bool           `json:"available"`
 	Total     int            `json:"total"`
@@ -90,6 +91,7 @@ func Compute(items []Item, selected []model.Domain) Summary {
 
 	criticals := 0
 	var fails []Item
+	mirrorSeen := map[model.Fingerprint]bool{}
 	for _, it := range items {
 		d, a := ds[it.Meta.Domain], accs[it.Meta.Domain]
 		if d == nil {
@@ -127,8 +129,18 @@ func Compute(items []Item, selected []model.Domain) Summary {
 				if s.Mirror.ByCheck == nil {
 					s.Mirror.ByCheck = map[string]int{}
 				}
-				s.Mirror.ByCheck[it.Meta.ID] += it.Result.Count
-				s.Mirror.Total += it.Result.Count
+				n := it.Result.Count
+				if len(it.Result.Fingerprints) > 0 {
+					n = 0 // count each secret once across files and checks (09 C1)
+					for _, fp := range it.Result.Fingerprints {
+						if !mirrorSeen[fp] {
+							mirrorSeen[fp] = true
+							n++
+						}
+					}
+				}
+				s.Mirror.ByCheck[it.Meta.ID] += n
+				s.Mirror.Total += n
 			}
 		}
 	}
