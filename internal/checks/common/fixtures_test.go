@@ -44,7 +44,7 @@ var fixtureDomains = []model.Domain{model.SupplyChain, model.AIAgents, model.Git
 // systemLists are every system path a B6 check reads; the fixture runner
 // redirects them into a temporary folder so no test depends on the machine.
 func systemLists() []*[]string {
-	return []*[]string{&npmGlobalRC, &npmBins, &pipGlobal, &uvGlobal, &uvBins, &brewTaps}
+	return []*[]string{&npmGlobalRC, &npmBins, &pipGlobal, &uvGlobal, &uvBins, &brewTaps, &systemGitConfigs}
 }
 
 // sysPath maps a real system path to its place under the fake system root.

@@ -144,11 +144,11 @@ flowchart LR
 | ID | Check | Sev |
 |----|-------|-----|
 | GIT-01 | Commit signing configured | Low |
-| GIT-02 | One SSH key used for work and personal (key count, `Host github.com-*` aliases) | Medium |
-| GIT-03 | Classic GitHub tokens (`ghp_`) anywhere vs fine-grained (`github_pat_`) | High |
-| GIT-04 | Repos with `.env`, `*.tfstate`, `*.pem` not covered by `.gitignore` | High |
-| GIT-05 | Unexpected global `core.hooksPath` / global hooks | Medium |
-| GIT-06 | `url.<x>.insteadOf` rewrites to unknown hosts (redirects clones) | Medium |
+| GIT-02 | One SSH key used for work and personal: exactly one private key in `~/.ssh` while user, included (`includeIf`) and repository configs name two or more `user.email` identities. E-mail addresses are counted, never shown | Medium |
+| GIT-03 | Classic GitHub tokens (`ghp_`, `gho_`) anywhere vs fine-grained (`github_pat_`). A view over the SEC results (09 C3): Info weight, scored once under the SEC check that found the token | High (Info weight as a view) |
+| GIT-04 | Repos with `.env`, `*.tfstate`, `*.pem` / `*.key` / keystores not covered by `.gitignore`. Applies git's rules: global `core.excludesFile`, `.git/info/exclude`, every `.gitignore` from the root down, `!` re-includes, last match wins. `.env.example`-style templates are skipped. Files already tracked can't be seen without running git | High |
+| GIT-05 | Unexpected global `core.hooksPath` / global hooks: in system, user or included config, and hook scripts in an `init.templateDir`. Per-repository `core.hooksPath` (husky, lefthook) is normal and not reported | Medium |
+| GIT-06 | `url.<x>.insteadOf` / `pushInsteadOf` rewrites to another, unknown host (redirects clones). Rewrites within one host (https ↔ ssh) are fine. Only host names are shown, never a URL's user part | Medium |
 
 ## F. Persistence and startup (PER-xx): the infostealer footprint
 

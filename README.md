@@ -5,15 +5,19 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.5.0 (increment B5 of 11).** `les` asks for consent, walks
+> **Status: v0.6.0 (increment B6 of 11).** `les` asks for consent, walks
 > your home folder once by name and metadata (skipping cloud-only files,
-> network drives and protected folders), and runs the **17 secret checks**
-> (SEC-01…17): cloud, registry, Git and GitHub CLI credentials, SSH keys,
-> `.env` files, shell start-up files and history, and about 40 token types in
-> your documents. The report shows the **exposure mirror**, the number of
-> secrets an infostealer could take right now, with each secret's place,
-> type and age, **never its value**. Developer and OS checks follow in
-> v0.6.0–v0.8.0.
+> network drives and protected folders), and runs **47 checks**: 17 secret
+> checks (cloud, registry, Git and GitHub CLI credentials, SSH keys,
+> `.env` files, shell files and history, about 40 token types), 16
+> supply-chain checks (cooldowns, install scripts, `.pth` auto-run files,
+> lockfiles, registries), 7 AI-agent and IDE checks (auto-approve, MCP
+> servers, extensions, Workspace Trust) and 6 Git checks, plus OS-00. The
+> report shows the **exposure mirror** (the number of secrets an infostealer
+> could take right now, with each one's place, type and age, **never its
+> value**), compromise signals such as an unowned `.pth` file, and the
+> attack-chain strip. OS, persistence, network and browser checks follow in
+> v0.7.0–v0.8.0.
 > Build plan:
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
@@ -26,9 +30,10 @@ sends nothing over the network.
 | v0.2.1 | B2 Platform & safe exec | Host facts after consent; allow-listed system tools only; low-impact mode; JSON output | ✅ |
 | v0.3.0 | B3 Report & scoring | Check engine, scoring, HTML report (owner-only), JSON export, first check | ✅ |
 | v0.4.0 | B4 File walker & parsers | Metadata-only walk with coverage numbers, scoped file access, config/key parsers | ✅ |
-| **v0.5.0** | **B5 Secrets engine** | **The exposure mirror: 17 secret checks; secrets found and counted once, never shown** | ✅ |
-| v0.6.0 | B6 Developer checks | Supply chain, AI agents & IDE, Git checks | In progress: supply chain (B6a) and AI agents & IDE (B6b) built; Git next |
-| v0.7.0–v0.8.0 | B7–B8 | OS checks (macOS, Linux, Windows) | Planned |
+| v0.5.0 | B5 Secrets engine | The exposure mirror: 17 secret checks; secrets found and counted once, never shown | ✅ |
+| **v0.6.0** | **B6 Developer checks** | **Supply chain, AI agents & IDE, Git checks; attack-chain steps 1–4 filled** | ✅ |
+| v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser | Next |
+| v0.8.0 | B8 Windows checks | OS baseline, persistence, local network, browser | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 
 ## Get LES
