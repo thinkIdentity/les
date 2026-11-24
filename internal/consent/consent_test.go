@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -232,4 +234,155 @@ func (f *failAfter) Write(p []byte) (int, error) {
 	}
 	f.n--
 	return len(p), nil
+}
+
+var adminChecks = []AdminCheck{{"PER-02", "Login items from unknown developers"}, {"NET-07", "Wi-Fi joins open networks automatically"}}
+
+// TestAskElevatedDefaultIsNo: the second consent runs the admin-only checks
+// only on an explicit "y"/"yes" (or --yes), and always lists them first.
+func TestAskElevatedDefaultIsNo(t *testing.T) {
+	for input, want := range map[string]bool{
+		"": false, "\n": false, "n\n": false, "yess\n": false, "ok\n": false,
+		"y\n": true, " YES \n": true, "y": true,
+	} {
+		var out bytes.Buffer
+		got, err := AskElevated(strings.NewReader(input), &out, adminChecks, false, nil)
+		if err != nil || got != want {
+			t.Errorf("input %q: got %v, %v; want %v", input, got, err, want)
+		}
+		s := out.String()
+		if !strings.Contains(s, "PER-02") || !strings.Contains(s, "Wi-Fi joins open networks") || !strings.Contains(s, "Run these 2 admin-only checks? [y/N]") {
+			t.Errorf("input %q: checks not listed:\n%s", input, s)
+		}
+		if !want && !strings.Contains(s, "skipped") {
+			t.Errorf("input %q: skip message missing:\n%s", input, s)
+		}
+	}
+	if got, _ := AskElevated(iotest.ErrReader(errors.New("boom")), &bytes.Buffer{}, adminChecks, false, nil); got {
+		t.Error("a read error accepted the admin-only checks")
+	}
+}
+
+func TestAskElevatedYesAndEdges(t *testing.T) {
+	var out bytes.Buffer
+	got, err := AskElevated(iotest.ErrReader(errors.New("stdin must not be read")), &out, adminChecks, true, nil)
+	if err != nil || !got || !strings.Contains(out.String(), "NET-07") || !strings.Contains(out.String(), "accepted with --yes") {
+		t.Errorf("--yes: got %v, %v\n%s", got, err, out.String())
+	}
+	out.Reset()
+	if got, err := AskElevated(strings.NewReader("y\n"), &out, nil, false, nil); got || err != nil || out.Len() != 0 {
+		t.Errorf("no admin-only checks in scope: got %v, %v, output %q", got, err, out.String())
+	}
+	for _, yes := range []bool{false, true} {
+		if got, err := AskElevated(strings.NewReader("y\n"), failWriter{}, adminChecks, yes, nil); got || err == nil {
+			t.Errorf("yes=%v: a failed write must not accept: %v, %v", yes, got, err)
+		}
+	}
+}
+
+// pseudo returns a copy of English with every string upper-cased (format
+// verbs kept) and the answer words replaced: a stand-in translation.
+func pseudo() *Text {
+	up := func(s string) string {
+		return strings.NewReplacer("%S", "%s", "%D", "%d", "%Q", "%q").Replace(strings.ToUpper(s))
+	}
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.String:
+			v.SetString(up(v.String()))
+		case reflect.Slice:
+			for i := 0; i < v.Len(); i++ {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				walk(v.Field(i))
+			}
+		}
+	}
+	t := English
+	t.Intro, t.Never = slices.Clone(English.Intro), slices.Clone(English.Never)
+	t.OS = map[string]OSText{}
+	for k, o := range English.OS {
+		o.Reads = slices.Clone(o.Reads)
+		walk(reflect.ValueOf(&o).Elem())
+		t.OS[k] = o
+	}
+	osMap := t.OS
+	t.OS = nil
+	walk(reflect.ValueOf(&t).Elem())
+	t.OS = osMap
+	t.YesWords, t.AllWords = []string{"j"}, []string{"alle"}
+	return &t
+}
+
+// englishFragments lists the English wording, split at format verbs and
+// line breaks, keeping pieces long enough to be recognised.
+func englishFragments() []string {
+	var out []string
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.String:
+			for _, f := range regexp.MustCompile(`%[sdq]|\n`).Split(v.String(), -1) {
+				if f = strings.TrimSpace(f); len(f) >= 6 && strings.ToUpper(f) != f {
+					out = append(out, f)
+				}
+			}
+		case reflect.Slice:
+			for i := 0; i < v.Len(); i++ {
+				walk(v.Index(i))
+			}
+		case reflect.Map:
+			for _, k := range v.MapKeys() {
+				walk(v.MapIndex(k))
+			}
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				walk(v.Field(i))
+			}
+		}
+	}
+	walk(reflect.ValueOf(English))
+	return out
+}
+
+// TestTextCoversAllOutput is the localisation hook's proof: with a stand-in
+// translation, no English wording from the table appears on any consent
+// screen, so none of it is hard-coded.
+func TestTextCoversAllOutput(t *testing.T) {
+	tx := pseudo()
+	var out bytes.Buffer
+	for _, goos := range model.SupportedOS {
+		r := req(goos)
+		r.Text, r.Elevated = tx, true
+		if err := Render(&out, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := req("linux")
+	r.Text = tx
+	for _, in := range []string{"99\nnope\nalle\nj\n", "1\nj\n", "\n", "1\nn\n", "x\nx\nx\n"} {
+		if _, err := Ask(strings.NewReader(in), &out, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Yes = true
+	Ask(strings.NewReader(""), &out, r)
+	r.Candidates = nil
+	Ask(strings.NewReader(""), &out, r)
+	for _, in := range []string{"j\n", "n\n"} {
+		AskElevated(strings.NewReader(in), &out, adminChecks, false, tx)
+	}
+	AskElevated(strings.NewReader(""), &out, adminChecks, true, tx)
+	if d, _ := Ask(strings.NewReader("alle\nj\n"), &bytes.Buffer{}, Request{OS: "linux", Candidates: model.AllDomainKeys(), Text: tx}); !d.Accepted {
+		t.Error("the translated answer words were not accepted")
+	}
+	s := out.String()
+	for _, f := range englishFragments() {
+		if strings.Contains(s, f) {
+			t.Errorf("English text %q is printed although a translation is set", f)
+		}
+	}
 }
