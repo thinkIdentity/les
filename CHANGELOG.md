@@ -47,6 +47,12 @@ B8b Windows persistence, network and browser.
   when nothing can be read. Mutations of the SID match and of a key declaration were
   caught. The CI smoke test runs the Windows OS checks on the Windows runner.
 
+### Fixed (B8a)
+- The test helper `testutil.MapFS` normalised lookups with `filepath.ToSlash`, which
+  converts only on Windows, and never normalised its stored keys. A fixture path
+  `C:\Windows\…` therefore matched on macOS and Linux but not on the Windows runner (OS-17).
+  `\` and `/` are now both separators on every OS; covered by `TestMapFSSeparators`.
+
 ## [0.7.0] - B7: macOS and Linux OS, persistence, network and browser checks
 
 B7 (v0.7.0) was delivered in three PRs: B7a OS baseline, B7b persistence and local network,
