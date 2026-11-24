@@ -98,7 +98,7 @@ func plist(ctx context.Context, e *env.Env, p string) (any, bool) {
 
 // signature describes a program's code signature from `codesign -dv`.
 func signature(ctx context.Context, e *env.Env, program string) string {
-	if !filepath.IsAbs(program) {
+	if !path.IsAbs(program) { // a macOS path from a plist: slash rules on every OS (tests run on Windows too)
 		return ""
 	}
 	o := oskit.Run(ctx, e, safeexec.DarwinCodesignInfo, program)

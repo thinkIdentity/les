@@ -48,6 +48,11 @@ and B7c browser checks.
   `/usr/lib/os-release`. OS-08 also reads rotated `.1` and `.1.gz` package logs. macOS
   answered all 16, confirming the documented output formats.
 - An Unknown from a tool that exits non-zero now says "exited with status N".
+- PER-01 skipped the signature check for every program when the tests ran on Windows:
+  `filepath.IsAbs("/tmp/x")` is false there. macOS paths from plists now use slash rules
+  (`path`). New gate `TestUnixPathsUseSlashRules` stops `filepath`'s host-dependent path
+  functions from being used in the macOS and Linux check packages; reintroducing the bug
+  confirmed the gate fails.
 - A folder that couldn't be read made PER-06 and NET-05 report Pass. That is a false
   all-clear, now Unknown or Partial. The doubt gates fail any macOS or Linux check that
   answers Pass or Fail when nothing could be read; the one exception is macOS OS-09, which
