@@ -1,10 +1,8 @@
 package common
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -153,8 +151,7 @@ func (sec10) Run(ctx context.Context, e *env.Env) model.Result {
 		return r
 	}
 	s := newSec(ctx, e, "SEC-10", append(slices.Clone(secrets.Assignments), secrets.URLCredentials)...)
-	repos := e.Index.Files(fswalk.CatGitRepo)
-	ignores := e.Index.Files(fswalk.CatGitignore)
+	gi := newGitIgnore(e, globalGitConfigs(e))
 	for _, ent := range e.Index.Files(fswalk.CatDotenv) {
 		if s.stop() {
 			break
@@ -163,7 +160,7 @@ func (sec10) Run(ctx context.Context, e *env.Env) model.Result {
 		if len(ms) == 0 {
 			continue
 		}
-		git := gitStatus(s, ent, repos, ignores)
+		git := gi.status(ent.Rel)
 		for _, m := range ms {
 			fp := m.Fingerprint
 			s.fps = append(s.fps, fp)
@@ -172,49 +169,4 @@ func (sec10) Run(ctx context.Context, e *env.Env) model.Result {
 			Label: fmt.Sprintf("%d secret value(s) · %s", len(ms), git)}, model.High, nil)
 	}
 	return s.result()
-}
-
-// gitStatus says whether a file is in a git repository and, if so, whether
-// a .gitignore in that repository ignores it. It understands the common
-// patterns (".env", "*.env", ".env*", "/.env", "**/.env"); negations are
-// ignored, so a file is reported as ignored only when a pattern clearly says so.
-func gitStatus(s *sec, ent fswalk.Entry, repos, ignores []fswalk.Entry) string {
-	repo := ""
-	for _, r := range repos {
-		if (r.Rel == "" || strings.HasPrefix(ent.Rel, r.Rel+"/")) && len(r.Rel) >= len(repo) {
-			repo = r.Rel
-		}
-	}
-	if repo == "" && !slices.ContainsFunc(repos, func(r fswalk.Entry) bool { return r.Rel == "" }) {
-		return "not in a git repository"
-	}
-	name := path.Base(ent.Rel)
-	dir := path.Dir(ent.Rel)
-	for _, ig := range ignores {
-		igDir := path.Dir(ig.Rel)
-		inRepo := repo == "" || igDir == repo || strings.HasPrefix(igDir, repo+"/")
-		if !inRepo || (igDir != "." && dir != igDir && !strings.HasPrefix(dir, igDir+"/")) {
-			continue
-		}
-		b, err := s.e.FS.ReadFile(ig.Path, 256<<10)
-		if err != nil && b == nil {
-			continue
-		}
-		ignored := false
-		for _, line := range bytes.Split(b, []byte{'\n'}) {
-			p := strings.TrimSpace(string(line)) // a .gitignore holds patterns, not secrets
-			if p == "" || p[0] == '#' || p[0] == '!' {
-				continue
-			}
-			p = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSuffix(p, "/"), "/"), "**/")
-			if ok, _ := path.Match(p, name); ok {
-				ignored = true
-				break
-			}
-		}
-		if ignored {
-			return "in a git repository, ignored"
-		}
-	}
-	return "in a git repository, NOT ignored"
 }

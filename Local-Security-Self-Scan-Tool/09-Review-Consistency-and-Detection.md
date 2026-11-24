@@ -209,6 +209,18 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 
 **Found while building:** shapeless secrets in MCP `env` blocks were not detected. `secrets.JSONAssignments` now applies, to agent and editor JSON configs only, and word-like values ("Password") are not reported.
 
-**B6c:** GIT-03 as a view (C3) |
+**Applied in B6c (2026-11-24):**
+- C3: GIT-03 is a view over the SEC results.
+- C9: GIT-05 uses fixed label text; GIT-06 shows hosts only.
+- The canary test runs with `--only sec,aia,git` and plants a token in a rewrite URL's user part.
+- A gitignore matcher with git's semantics (global excludes, `info/exclude`, nested files, negation, anchoring) is shared by GIT-04 and SEC-10.
+
+**Found while building:** SEC-10's earlier matcher understood basename patterns only, so `config/.env`-style rules and `!` re-includes gave the wrong answer.
+
+**Deferred (B6 exit gate):**
+- SUP-08: root-owned files in user site folders (needs file ownership).
+- AIA-03: Cursor auto-run (kept in Cursor's internal database).
+- GIT-04: files already tracked despite an ignore rule (needs the git index).
+- Git config includes beyond one level. |
 | B7 | B4, B8, B10, B11, B2 |
 | B8 | B5, B6, B7, B9, F3 |
