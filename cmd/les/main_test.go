@@ -557,3 +557,121 @@ func TestPrewarmRunsInventoryOnce(t *testing.T) {
 		}
 	}
 }
+
+// runJSON runs LES as goos with the given stdin and returns the JSON report
+// it printed.
+func (h *harness) runJSON(t *testing.T, goos, stdin string, args ...string) (int, report.Document) {
+	t.Helper()
+	d := h.deps(strings.NewReader(stdin))
+	d.goos = goos
+	code := run(append(args, "--json=-", "--no-open"), d)
+	var doc report.Document
+	if code == exitOK {
+		if err := json.Unmarshal(h.stdout.Bytes(), &doc); err != nil {
+			t.Fatalf("parse JSON: %v\n%s", err, h.stderr.String())
+		}
+	}
+	return code, doc
+}
+
+func finding(doc report.Document, id string) report.Finding {
+	for _, f := range doc.Findings {
+		if f.ID == id {
+			return f
+		}
+	}
+	return report.Finding{}
+}
+
+// TestRunSecondConsent (README-Architecture §13): admin-only checks run only
+// with --elevated, real admin rights and a second yes; the report records
+// whether they ran.
+func TestRunSecondConsent(t *testing.T) {
+	tests := []struct {
+		name, stdin string
+		admin, yes  bool
+		asked, ran  bool
+	}{
+		{"admin, second yes", "per\ny\ny\n", true, false, true, true},
+		{"admin, second no", "per\ny\nn\n", true, false, true, false},
+		{"admin, second EOF", "per\ny\n", true, false, true, false},
+		{"admin, --yes", "", true, true, true, true},
+		{"not admin", "per\ny\ny\n", false, false, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.facts.IsAdmin = tt.admin
+			args := []string{"--elevated"}
+			if tt.yes {
+				args = append(args, "--yes", "--only", "per")
+			}
+			code, doc := h.runJSON(t, "darwin", tt.stdin, args...)
+			if code != exitOK {
+				t.Fatalf("exit %d\n%s", code, h.stderr.String())
+			}
+			s := h.stderr.String()
+			if asked := strings.Contains(s, "Second consent: admin-only checks"); asked != tt.asked {
+				t.Errorf("second consent shown = %v, want %v\n%s", asked, tt.asked, s)
+			}
+			if tt.asked && !strings.Contains(s, "PER-02") {
+				t.Errorf("admin-only check not listed:\n%s", s)
+			}
+			f := finding(doc, "PER-02")
+			if f.ID == "" {
+				t.Fatal("PER-02 missing from the report")
+			}
+			gated := strings.Contains(f.Reason, "needs --elevated")
+			if gated == tt.ran {
+				t.Errorf("PER-02 ran = %v, want %v (status %s, reason %q)", !gated, tt.ran, f.Status, f.Reason)
+			}
+			if doc.Scan.Elevated != tt.ran {
+				t.Errorf("report scan.elevated = %v, want %v", doc.Scan.Elevated, tt.ran)
+			}
+		})
+	}
+}
+
+func TestBuildAge(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for in, want := range map[string]struct {
+		built string
+		days  int
+		stale bool
+	}{
+		"2026-08-03T10:00:00Z": {"2026-08-03", 120, false},
+		"2026-08-03T09:00:00Z": {"2026-08-03", 120, true}, // one hour past the limit
+		"2026-07-01T12:00:00Z": {"2026-07-01", 152, true},
+		"2026-12-24T00:00:00Z": {"2026-12-24", 0, false}, // clock behind the build
+		"unknown":              {"", 0, false},
+		"":                     {"", 0, false},
+	} {
+		b, d, s := buildAge(in, now)
+		if b != want.built || d != want.days || s != want.stale {
+			t.Errorf("buildAge(%q) = %q, %d, %v; want %+v", in, b, d, s, want)
+		}
+	}
+}
+
+// TestRunStaleBuild: a build older than 120 days is flagged in the terminal
+// and in the report; a fresh one is not.
+func TestRunStaleBuild(t *testing.T) {
+	for built, stale := range map[string]bool{"2026-07-01T12:00:00Z": true, "2026-11-20T12:00:00Z": false} {
+		h := newHarness(t)
+		d := h.deps(strings.NewReader(""))
+		d.built = built
+		if code := run([]string{"--yes", "--only", "none", "--json=-"}, d); code != exitOK {
+			t.Fatalf("exit %d\n%s", code, h.stderr.String())
+		}
+		var doc report.Document
+		if err := json.Unmarshal(h.stdout.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if doc.Tool.Stale != stale || (stale && (doc.Tool.AgeDays != 152 || doc.Tool.Built != "2026-07-01")) {
+			t.Errorf("built %s: report tool = %+v, want stale %v", built, doc.Tool, stale)
+		}
+		if got := strings.Contains(h.stderr.String(), "days old (built"); got != stale {
+			t.Errorf("built %s: terminal warning shown = %v, want %v\n%s", built, got, stale, h.stderr.String())
+		}
+	}
+}
