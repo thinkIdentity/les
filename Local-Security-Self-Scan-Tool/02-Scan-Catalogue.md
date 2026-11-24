@@ -157,8 +157,8 @@ flowchart LR
 | PER-01 | macOS LaunchAgents/Daemons | `~/Library/LaunchAgents`, `/Library/Launch*`. Flag unsigned or ad-hoc (`codesign -dv`), added < 14 days ago, program in `/tmp` or hidden folder, invokes `curl`, `osascript` or `python` | High | T1543.001 |
 | PER-02 | macOS login items / BTM | `sfltool dumpbtm` (admin). Fallback: Login Items plist | Medium | T1547 |
 | PER-03 | Windows Run / RunOnce and Startup folders | HKCU/HKLM keys; Startup shell folders | High | T1547.001 |
-| PER-04 | Windows scheduled tasks | `schtasks /query /fo csv /v`. Flag `powershell -enc`, paths in AppData or Temp | High | T1053.005 |
-| PER-05 | Windows auto-start services in user-writable paths | Services registry | High | T1543.003 |
+| PER-04 | Windows scheduled tasks | `schtasks /query /xml` (UTF-16; element names are not translated, 09 F2; CSV columns are). `\Microsoft\` and disabled tasks skipped. Flag encoded or hidden PowerShell, download-and-run, `mshta` / `regsvr32` / `rundll32` script loaders, `certutil` / `bitsadmin` downloads, programs in Temp or `C:\Users\Public` (AppData alone is normal for Teams, Discord …) | High | T1053.005 |
+| PER-05 | Windows auto-start services in user-writable paths | Services registry: automatic (`Start` 2) service processes (`Type` 0x10/0x20, not drivers) whose `ImagePath` is under `\Users\`, `\AppData\` or `\Temp\`; in Temp it is a compromise indicator | High | T1543.003 |
 | PER-06 | Linux user units, autostart, cron | `~/.config/systemd/user`, `~/.config/autostart`, `crontab -l`, `/etc/cron.*` | High | T1053.003 |
 | PER-07 | Shell rc tampering | `base64 -d \| sh`, `eval "$(curl`, `nohup python` in rc files | High | T1546.004 |
 | PER-08 | Executables in Downloads/Temp | Count of installers and programs (by extension, or execute bit on macOS/Linux) at the top of `~/Downloads`. **Deferred:** signature status and temp folders | Low | — |

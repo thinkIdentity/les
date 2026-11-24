@@ -302,7 +302,30 @@ func (brw04) Run(_ context.Context, e *env.Env) model.Result {
 
 // debugFlag is how a browser is started with its debugging interface open,
 // which lets any local program read every cookie and session (T1539).
-var debugFlag = [][]byte{[]byte("--remote-debugging-port"), []byte("--remote-debugging-pipe")}
+// Windows shortcuts (.lnk) store their arguments as UTF-16, so both
+// encodings are searched.
+var debugFlag = func() [][]byte {
+	var out [][]byte
+	for _, f := range []string{"--remote-debugging-port", "--remote-debugging-pipe"} {
+		u := make([]byte, 0, 2*len(f))
+		for i := 0; i < len(f); i++ {
+			u = append(u, f[i], 0)
+		}
+		out = append(out, []byte(f), u)
+	}
+	return out
+}()
+
+// windowsRunKeys start programs at sign-in (also read by PER-03).
+var windowsRunKeys = []string{
+	`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce`,
+	`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`, `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce`,
+	`HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run`,
+}
+
+// shortcutDirs hold Windows shortcuts that start a browser by hand (not at
+// login): a debugging flag there is reported, but is not an indicator.
+var shortcutDirs = []string{"Desktop", "AppData/Roaming/Microsoft/Windows/Start Menu/Programs", "AppData/Roaming/Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar"}
 
 // autostartDirs are, per OS, folders whose entries start programs at login.
 var autostartDirs = map[string][]string{
@@ -315,6 +338,12 @@ var autostartDirs = map[string][]string{
 type brw05 struct{}
 
 func (brw05) Meta() model.CheckMeta {
+	m := brw05meta()
+	m.Registry = windowsRunKeys
+	return m
+}
+
+func brw05meta() model.CheckMeta {
 	return brwMeta("BRW-05", "Browser started with remote debugging", model.High, 4,
 		"A browser started with --remote-debugging-port lets any program on the computer read all cookies and sessions without a password; infostealers use it to beat cookie encryption.",
 		10, "Remove --remote-debugging-port from the listed launcher or alias. If you didn't add it, treat the computer as compromised: sign out of all sessions and rotate passwords.",
@@ -362,6 +391,40 @@ func (brw05) Run(_ context.Context, e *env.Env) model.Result {
 	}
 	for _, ent := range e.Index.Files(fswalk.CatRC) {
 		check(ent.Path, display(ent), false)
+	}
+	if goos(e) == "windows" {
+		if e.Root != "" {
+			for _, d := range shortcutDirs {
+				list, err := e.FS.ReadDir(home(e, d))
+				if err != nil {
+					continue
+				}
+				for _, x := range list {
+					if strings.EqualFold(path.Ext(x.Name()), ".lnk") {
+						check(home(e, path.Join(d, x.Name())), "~/"+d+"/"+x.Name(), false)
+					}
+				}
+			}
+		}
+		if e.Registry != nil {
+			for _, k := range windowsRunKeys {
+				names, err := e.Registry.Values(k)
+				if err != nil {
+					continue
+				}
+				for _, n := range names {
+					v, err := e.Registry.Value(k, n)
+					if err != nil {
+						continue
+					}
+					if cmd := v.String(); strings.Contains(cmd, "--remote-debugging-port") || strings.Contains(cmd, "--remote-debugging-pipe") {
+						r.Status, r.Indicator = model.Fail, true
+						r.Count++
+						r.Evidence = append(r.Evidence, model.Evidence{Path: k, Class: "browser_remote_debugging", Label: model.SanitizeLabel(n + ": starts at sign-in")})
+					}
+				}
+			}
+		}
 	}
 	if len(r.Evidence) > model.MaxEvidence {
 		r.Evidence = r.Evidence[:model.MaxEvidence]
