@@ -3,7 +3,10 @@ package oskit_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,5 +195,34 @@ func TestProxyResultEnv(t *testing.T) {
 	}
 	if r := oskit.ProxyResult("NET-04", &env.Env{}, nil); r.Status != model.Pass {
 		t.Errorf("no proxy = %v", r.Status)
+	}
+}
+
+// TestUnixPathsUseSlashRules: the macOS and Linux checks handle Unix paths
+// read from plists, unit files and /proc, and their tests run on every CI
+// runner. filepath's inspection functions follow the host OS (on Windows
+// "/tmp/x" is not absolute), so those packages must use package path for
+// that; filepath.Join with the scan folder stays allowed.
+func TestUnixPathsUseSlashRules(t *testing.T) {
+	banned := []string{"filepath.IsAbs(", "filepath.Dir(", "filepath.Base(", "filepath.Ext(", "filepath.Split("}
+	for _, dir := range []string{"../darwin", "../linux"} {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no files in %s: %v", dir, err)
+		}
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, bad := range banned {
+				if strings.Contains(string(b), bad) {
+					t.Errorf("%s uses %s on a Unix path; use package path (slash rules on every OS)", f, strings.TrimSuffix(bad, "("))
+				}
+			}
+		}
 	}
 }
