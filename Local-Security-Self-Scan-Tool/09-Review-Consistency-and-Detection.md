@@ -222,5 +222,15 @@ Many legitimate `.pth` files have `import` lines: `distutils-precedence.pth`, `_
 - AIA-03: Cursor auto-run (kept in Cursor's internal database).
 - GIT-04: files already tracked despite an ignore rule (needs the git index).
 - Git config includes beyond one level. |
-| B7 | B4, B8, B10, B11, B2 |
+| B7 | **Applied in B7a (2026-11-24):**
+- B2: OS-08 on Linux reads `apt`/`dpkg`/`dnf.rpm`/`pacman` logs and never runs `dnf history`.
+- B4: OS-04 takes the newer of the two XProtect bundles, and `xprotect version` is only a label.
+- B10: OS-11 uses `sysadminctl` (stderr), falling back to the screensaver preferences.
+- `TestCatalogueMethodsAllowListed` is implemented (planned in B0).
+
+**Found while building:**
+- A file-system error other than "does not exist" was read as "feature absent", which could have produced a false Fail ("no antivirus"). `oskit.Present` now separates absent from undetermined, and `Test*DoubtIsNotFailure` guards it.
+- `plutil -convert json` refuses plists with dates, so OS-08 parses the XML plist and converts binary plists with `plutil -convert xml1`.
+
+**B7b:** B8 (NET-07 macOS), B11 (NET-06 Linux) |
 | B8 | B5, B6, B7, B9, F3 |

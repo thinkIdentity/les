@@ -1,0 +1,5 @@
+{
+   "blockdevices": [
+      {"name":"loop0", "type":"loop", "fstype":"squashfs", "mountpoint":"/snap/core/1"}
+   ]
+}

@@ -45,6 +45,10 @@ jobs:
         run: go vet ./...
       - name: go test (unit + gates)
         run: go test ./...
+      - name: smoke test (OS checks against this disposable runner)
+        env:
+          LES_SMOKE: "1"
+        run: go test -run TestSmokeOSChecks -v ./cmd/les/
       - name: build and run --version
         shell: bash
         run: ./build.sh && ./bin/les$(go env GOEXE) --version
@@ -81,7 +85,7 @@ jobs:
       - name: fuzz each parser for 20 s
         shell: bash
         run: |
-          for target in FuzzINI FuzzSSHHeader FuzzJSONC FuzzPth FuzzDotenv FuzzYAMLSubset; do
+          for target in FuzzINI FuzzSSHHeader FuzzJSONC FuzzPth FuzzDotenv FuzzYAMLSubset FuzzPlistXML; do
             echo "::group::$target"
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/parsers/
             echo "::endgroup::"
