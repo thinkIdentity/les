@@ -39,12 +39,19 @@ case "${1:-}" in
     echo "built $out ($VERSION)"
     ;;
   --all)
+    MAX_BYTES=$((15 * 1024 * 1024)) # binary size KPI (01 §9)
     rm -rf dist && mkdir -p dist
     for t in darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64; do
       goos="${t%/*}" goarch="${t#*/}"
       ext=""; [[ "$goos" == windows ]] && ext=".exe"
-      build "$goos" "$goarch" "dist/les-${goos}-${goarch}${ext}"
-      echo "built dist/les-${goos}-${goarch}${ext}"
+      f="dist/les-${goos}-${goarch}${ext}"
+      build "$goos" "$goarch" "$f"
+      size=$(wc -c < "$f" | tr -d ' ')
+      if (( size > MAX_BYTES )); then
+        echo "error: $f is $size bytes, over the 15 MB limit (01 §9 KPI)" >&2
+        exit 1
+      fi
+      echo "built $f ($((size / 1024)) KiB)"
     done
     (cd dist && sha256 les-* > SHA256SUMS)
     echo "wrote dist/SHA256SUMS ($VERSION)"

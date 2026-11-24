@@ -24,9 +24,10 @@ import (
 	"time"
 
 	"github.com/thinkIdentity/les/internal/checks"
-	_ "github.com/thinkIdentity/les/internal/checks/common"  // registers the cross-platform checks
-	_ "github.com/thinkIdentity/les/internal/checks/darwin"  // macOS checks (run only on macOS)
-	_ "github.com/thinkIdentity/les/internal/checks/linux"   // Linux checks (run only on Linux)
+	_ "github.com/thinkIdentity/les/internal/checks/common" // registers the cross-platform checks
+	_ "github.com/thinkIdentity/les/internal/checks/darwin" // macOS checks (run only on macOS)
+	_ "github.com/thinkIdentity/les/internal/checks/linux"  // Linux checks (run only on Linux)
+	"github.com/thinkIdentity/les/internal/checks/oskit"
 	_ "github.com/thinkIdentity/les/internal/checks/windows" // Windows checks (run only on Windows)
 	"github.com/thinkIdentity/les/internal/cli"
 	"github.com/thinkIdentity/les/internal/consent"
@@ -131,10 +132,15 @@ func newEnv(ctx context.Context, plan scope.Plan, progress func(fswalk.Progress)
 	}
 	facts := platform.Detect(ctx, runner, cov)
 	facts.Notes = append(facts.Notes, notes...)
+	fsys := fswalk.NewFS(plan.Root, systemReads(plan), plan.Exclusions, runtime.GOOS, cov)
+	if !plan.Fast {
+		fsys.SetReadRate(fswalk.DefaultReadRate) // low impact: content reads capped (README-Architecture §15.1)
+	}
 	e := &env.Env{Facts: facts, Run: runner, Clock: systemClock{}, Getenv: os.LookupEnv, EnvNames: envNames, Cov: cov,
 		Root: plan.Root, Thorough: plan.Thorough,
 		Registry: platform.NewRegistry(platform.OSRegistry(), registryKeys(plan), cov),
-		FS:       fswalk.NewFS(plan.Root, systemReads(plan), plan.Exclusions, runtime.GOOS, cov)}
+		FS:       fsys}
+	prewarm(ctx, e, plan, runtime.GOOS)
 	if !slices.ContainsFunc(plan.Domains, func(d model.Domain) bool { return slices.Contains(fileDomains, d) }) {
 		return e, nil // e.g. --only os: no walk needed
 	}
@@ -147,6 +153,28 @@ func newEnv(ctx context.Context, plan scope.Plan, progress func(fswalk.Progress)
 	}
 	e.Index = ix
 	return e, nil
+}
+
+// inventoryDomains are the categories whose Windows checks read the
+// inventory script's result.
+var inventoryDomains = []model.Domain{model.OSBaseline, model.Network}
+
+// prewarm starts the Windows inventory script in the background as soon as
+// the environment exists, so its 30–50 s (mostly PowerShell loading the
+// Defender module) overlap the file walk instead of adding to it. The checks
+// get the same result through oskit.RunShared. It runs only after consent:
+// newEnv is never called before.
+func prewarm(ctx context.Context, e *env.Env, plan scope.Plan, goos string) <-chan struct{} {
+	done := make(chan struct{})
+	if goos != "windows" || !slices.ContainsFunc(plan.Domains, func(d model.Domain) bool { return slices.Contains(inventoryDomains, d) }) {
+		close(done)
+		return done
+	}
+	go func() {
+		defer close(done)
+		oskit.RunShared(ctx, e, safeexec.WindowsInventory)
+	}()
+	return done
 }
 
 // registryKeys collects the registry key prefixes the selected checks

@@ -75,7 +75,7 @@ func init() {
 	register(meta(model.Network, "NET-06", "VPN connections", model.Info, 6,
 		"A work VPN connection means this PC is a path into a company network, which raises its value to an attacker.",
 		"Remove VPN connections you no longer use (Settings → Network & internet → VPN).", 5,
-		cmds(safeexec.WindowsInventory), "Tab 10"), spec{}, net06)
+		nil, "Tab 10"), spec{reads: []string{allUsersPbk}}, net06)
 	m := meta(model.Network, "NET-07", "Wi-Fi joins open networks automatically", model.Low, 5,
 		"Auto-joining an open network lets anyone with a hotspot of the same name put themselves between you and the internet.",
 		"Settings → Network & internet → Wi-Fi → Manage known networks: for open networks turn off \"Connect automatically\" or forget them.", 5, nil, "CIS Windows")
@@ -400,16 +400,62 @@ func net05(_ context.Context, e *env.Env) model.Result {
 	return r
 }
 
-func net06(ctx context.Context, e *env.Env) model.Result {
-	v, why := inv(ctx, e)
-	if v == nil {
-		return oskit.Unknown("NET-06", why)
+// Phone books where Windows keeps every VPN (and dial-up) connection: the
+// user's and the all-users one. Reading them is a file read, where
+// Get-VpnConnection loads a PowerShell module (6.5 s on a CI VM).
+const (
+	userPbk     = "AppData/Roaming/Microsoft/Network/Connections/Pbk/rasphone.pbk"
+	allUsersPbk = `C:\ProgramData\Microsoft\Network\Connections\Pbk\rasphone.pbk`
+)
+
+// pbkVPNs returns the names of the VPN entries of a phone book: sections
+// with Type=2 (VPN) or a VpnStrategy key.
+func pbkVPNs(b []byte) []string {
+	if len(b) >= 2 && b[0] == 0xFF && b[1] == 0xFE {
+		b = fromUTF16LE(b)
 	}
+	var out []string
+	name, vpn := "", false
+	flush := func() {
+		if name != "" && vpn {
+			out = append(out, name)
+		}
+	}
+	for _, raw := range strings.Split(string(b), "\n") { // connection names and settings, not secrets
+		line := strings.TrimSpace(raw)
+		switch {
+		case strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]"):
+			flush()
+			name, vpn = line[1:len(line)-1], false
+		case strings.EqualFold(line, "Type=2"), strings.HasPrefix(strings.ToLower(line), "vpnstrategy="):
+			vpn = true
+		}
+	}
+	flush()
+	return out
+}
+
+func net06(_ context.Context, e *env.Env) model.Result {
 	r := model.Result{CheckID: "NET-06", Status: model.NotApplicable}
-	for _, c := range v.Vpn {
-		r.Status = model.Pass
-		r.Count++
-		r.Evidence = append(r.Evidence, model.Evidence{Class: "vpn_profile", Label: model.SanitizeLabel(c.Name)})
+	read, doubt := 0, 0
+	for _, p := range []string{home(e, userPbk), allUsersPbk} {
+		if p == "" {
+			continue
+		}
+		b, err := oskit.Read(e, p)
+		if err != nil {
+			doubt++
+			continue
+		}
+		read++
+		for _, n := range pbkVPNs(b) {
+			r.Status = model.Pass
+			r.Count++
+			r.Evidence = append(r.Evidence, model.Evidence{Class: "vpn_profile", Label: model.SanitizeLabel(n)})
+		}
+	}
+	if read == 0 && doubt > 0 {
+		return oskit.Unknown("NET-06", "the VPN phone books could not be read")
 	}
 	return r
 }

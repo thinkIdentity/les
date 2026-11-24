@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/thinkIdentity/les/internal/coverage"
 )
@@ -32,6 +34,50 @@ type FS struct {
 	m       matcher
 	attr    attrFunc
 	cov     *coverage.Recorder
+
+	// Read-rate cap (README-Architecture §15.1): content reads are paced so
+	// that, on average, at most rate bytes per second are read. Zero means
+	// no cap (--fast).
+	mu    sync.Mutex
+	rate  int64
+	next  time.Time
+	now   func() time.Time
+	sleep func(time.Duration)
+}
+
+// DefaultReadRate is the content read-rate cap of the low-impact default
+// (about 40 MB/s, README-Architecture §15.1).
+const DefaultReadRate = 40 << 20
+
+// readBurst lets this much reading go unpaced, so small files are not delayed.
+const readBurst = 250 * time.Millisecond
+
+// SetReadRate caps content reads at bytesPerSec on average across all
+// readers (0 = no cap).
+func (f *FS) SetReadRate(bytesPerSec int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rate = bytesPerSec
+}
+
+// pace accounts for n bytes just read and, if reading is ahead of the
+// allowed rate, waits until it is not. Only LES's own reading slows down.
+func (f *FS) pace(n int) {
+	f.mu.Lock()
+	if f.rate <= 0 || n <= 0 {
+		f.mu.Unlock()
+		return
+	}
+	now := f.now()
+	if f.next.Before(now) {
+		f.next = now
+	}
+	f.next = f.next.Add(time.Duration(float64(n) / float64(f.rate) * float64(time.Second)))
+	wait := f.next.Sub(now) - readBurst
+	f.mu.Unlock()
+	if wait > 0 {
+		f.sleep(wait)
+	}
 }
 
 // NewFS returns an FS for root plus the extra allowed paths.
@@ -40,7 +86,8 @@ func NewFS(root string, extra, exclusions []string, goos string, cov *coverage.R
 	for i := range allowed {
 		allowed[i] = filepath.Clean(allowed[i])
 	}
-	return &FS{allowed: allowed, excl: exclusions, m: matcher{fold: goos == "darwin" || goos == "windows"}, attr: fileAttr, cov: cov}
+	return &FS{allowed: allowed, excl: exclusions, m: matcher{fold: goos == "darwin" || goos == "windows"}, attr: fileAttr, cov: cov,
+		now: time.Now, sleep: time.Sleep}
 }
 
 func (f *FS) check(name string) (string, error) {
@@ -126,7 +173,7 @@ func (f *FS) Open(name string, limit int64) (io.ReadCloser, error) {
 		file.Close()
 		return nil, fmt.Errorf("%w: %s changed while being opened", ErrNotRegular, p)
 	}
-	return &limitedFile{f: file, path: p, left: limit, cov: f.cov}, nil
+	return &limitedFile{f: file, path: p, left: limit, cov: f.cov, fs: f}, nil
 }
 
 // limitedFile reads at most left bytes and reports a longer file as
@@ -137,6 +184,7 @@ type limitedFile struct {
 	left, n   int64
 	truncated bool
 	cov       *coverage.Recorder
+	fs        *FS
 }
 
 func (l *limitedFile) Read(p []byte) (int, error) {
@@ -157,6 +205,7 @@ func (l *limitedFile) Read(p []byte) (int, error) {
 	n, err := l.f.Read(p)
 	l.left -= int64(n)
 	l.n += int64(n)
+	l.fs.pace(n)
 	return n, err
 }
 
