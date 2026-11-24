@@ -24,6 +24,7 @@ const (
 	SkipSizeCap       = "size_cap"
 	SkipBinary        = "binary"
 	SkipBudget        = "budget"
+	SkipTruncated     = "truncated" // read up to the size limit only (09 C4)
 
 	DenyPermission = "permission_denied"
 	DenyTCC        = "tcc_declined"
