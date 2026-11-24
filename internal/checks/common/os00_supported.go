@@ -32,6 +32,7 @@ func (os00) Meta() model.CheckMeta {
 			"windows": "Run LES on Windows 10 or 11 directly, not inside a compatibility layer.",
 		},
 		EffortMin: 1,
+		Refs:      []string{"LES support matrix (README)"},
 	}
 }
 

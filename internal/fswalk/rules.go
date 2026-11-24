@@ -27,6 +27,7 @@ const (
 	CatBrowserManifest Category = "browser-manifest" // browser extension manifest.json (never cookies or history)
 	CatGitConfig       Category = "gitconfig"        // ~/.gitconfig, ~/.config/git/config, <repo>/.git/config
 	CatGitRepo         Category = "gitrepo"          // repository roots (the folder containing .git)
+	CatSitePackages    Category = "site-packages"    // Python site-packages / dist-packages folders
 	CatGitignore       Category = "gitignore"        // .gitignore files
 	CatKeyFile         Category = "keyfile"          // .pem, .key, .p12, .pfx, .jks, .ppk
 	CatTFState         Category = "tfstate"          // *.tfstate

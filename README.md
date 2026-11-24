@@ -27,7 +27,7 @@ sends nothing over the network.
 | v0.3.0 | B3 Report & scoring | Check engine, scoring, HTML report (owner-only), JSON export, first check | ✅ |
 | v0.4.0 | B4 File walker & parsers | Metadata-only walk with coverage numbers, scoped file access, config/key parsers | ✅ |
 | **v0.5.0** | **B5 Secrets engine** | **The exposure mirror: 17 secret checks; secrets found and counted once, never shown** | ✅ |
-| v0.6.0 | B6 Developer checks | Supply chain, AI agents & IDE, Git checks | Next |
+| v0.6.0 | B6 Developer checks | Supply chain, AI agents & IDE, Git checks | In progress: supply chain (B6a) built; AI agents and Git next |
 | v0.7.0–v0.8.0 | B7–B8 | OS checks (macOS, Linux, Windows) | Planned |
 | v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
 

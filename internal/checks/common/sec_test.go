@@ -485,3 +485,36 @@ func TestSecretChecksStopAtDeadline(t *testing.T) {
 		}
 	}
 }
+
+// TestDevMessyAttackChain is the B6 "Run it" scenario: on the generated
+// dev-messy home, SUP-06 is a compromise signal and the attack-chain strip
+// has open weaknesses at steps 1 to 4.
+func TestDevMessyAttackChain(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "home")
+	if err := testutil.BuildHome(root, "dev-messy"); err != nil {
+		t.Fatal(err)
+	}
+	sys := filepath.Join(t.TempDir(), "sys")
+	hermetic(t, sys)
+	e := walkEnv(t, root)
+	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: runtime.GOOS, Domains: []model.Domain{model.Secrets, model.SupplyChain}})
+	var items []score.Item
+	for _, o := range outs {
+		items = append(items, score.Item{Meta: o.Meta, Result: o.Result})
+	}
+	s := score.Compute(items, []model.Domain{model.Secrets, model.SupplyChain})
+	if !slices.Equal(s.Indicators, []string{"SUP-06"}) {
+		t.Errorf("indicators = %v, want [SUP-06]", s.Indicators)
+	}
+	if len(s.Top) == 0 || s.Top[0].CheckID != "SUP-06" || !s.Top[0].Indicator {
+		t.Errorf("Top 10 must start with the compromise signal: %+v", s.Top)
+	}
+	for step := 1; step <= 4; step++ {
+		if s.KillChain[step] == 0 {
+			t.Errorf("attack-chain step %d (%s) is empty: %v", step, model.KillChainSteps[step], s.KillChain)
+		}
+	}
+	if s.Mirror.Total != testutil.MessyMirror {
+		t.Errorf("mirror = %d after adding SUP checks", s.Mirror.Total)
+	}
+}
