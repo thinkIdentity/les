@@ -51,5 +51,10 @@ type Env struct {
 	Run    Runner                           // allow-listed commands
 	Clock  Clock                            // current time
 	Getenv func(name string) (string, bool) // names only are ever reported
-	Cov    *coverage.Recorder               // what was read, skipped, denied, run
+	// EnvNames lists the names (never the values) of the environment
+	// variables LES inherited, for SEC-01.
+	EnvNames func() []string
+	Root     string             // the scan folder (the home folder, or --home)
+	Thorough bool               // --thorough: also run low-confidence secret rules
+	Cov      *coverage.Recorder // what was read, skipped, denied, run
 }

@@ -46,6 +46,7 @@ func Run(ctx context.Context, all []checks.Check, e *env.Env, opts Options) []Ou
 	}
 
 	var todo []checks.Check
+	var views []checks.View
 	var out []Outcome
 	for _, c := range all {
 		m := c.Meta()
@@ -56,6 +57,10 @@ func Run(ctx context.Context, all []checks.Check, e *env.Env, opts Options) []Ou
 			out = append(out, Outcome{m, unknown(m.ID, "needs --elevated (start LES as administrator/root); never counted as a pass")})
 			continue
 		}
+		if v, ok := c.(checks.View); ok {
+			views = append(views, v)
+			continue
+		}
 		todo = append(todo, c)
 	}
 
@@ -64,7 +69,11 @@ func Run(ctx context.Context, all []checks.Check, e *env.Env, opts Options) []Ou
 	for range min(opts.Workers, max(len(todo), 1)) {
 		go func() {
 			for c := range jobs {
-				results <- Outcome{c.Meta(), runOne(ctx, c, e, opts.Timeout)}
+				timeout := opts.Timeout
+				if t := c.Meta().Timeout; t > timeout {
+					timeout = t
+				}
+				results <- Outcome{c.Meta(), runOne(ctx, c, e, timeout)}
 			}
 		}()
 	}
@@ -76,6 +85,15 @@ func Run(ctx context.Context, all []checks.Check, e *env.Env, opts Options) []Ou
 	}()
 	for range todo {
 		out = append(out, <-results)
+	}
+	if len(views) > 0 {
+		rs := make([]model.Result, len(out))
+		for i, o := range out {
+			rs[i] = o.Result
+		}
+		for _, v := range views {
+			out = append(out, Outcome{v.Meta(), derive(v, rs)})
+		}
 	}
 
 	slices.SortFunc(out, func(a, b Outcome) int { return cmp.Compare(a.Meta.ID, b.Meta.ID) })
@@ -109,6 +127,17 @@ func runOne(parent context.Context, c checks.Check, e *env.Env, timeout time.Dur
 		}
 		return unknown(id, fmt.Sprintf("timed out after %s", timeout))
 	}
+}
+
+// derive runs a view with the same panic protection and validation as a check.
+func derive(v checks.View, rs []model.Result) (r model.Result) {
+	id := v.Meta().ID
+	defer func() {
+		if p := recover(); p != nil {
+			r = unknown(id, "internal error in this check; it was stopped and the scan continued")
+		}
+	}()
+	return validate(id, v.Derive(rs))
 }
 
 // validate enforces the result invariants; a broken result becomes Unknown.

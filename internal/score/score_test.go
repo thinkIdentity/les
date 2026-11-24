@@ -153,8 +153,10 @@ func TestScoreTop10Order(t *testing.T) {
 func TestScoreMirrorAndKillChain(t *testing.T) {
 	a := item("SEC-02", model.Secrets, model.High, model.Fail)
 	a.Result.Count, a.Meta.KillChainStep = 3, 4
+	a.Result.Fingerprints = []model.Fingerprint{{1}, {2}, {3}}
 	b := item("SEC-08", model.Secrets, model.High, model.Fail)
 	b.Result.Count, b.Meta.KillChainStep = 2, 4
+	b.Result.Fingerprints = []model.Fingerprint{{4}, {5}}
 	c := item("SUP-06", model.SupplyChain, model.High, model.Fail)
 	c.Meta.KillChainStep = 3
 	d := item("NET-01", model.Network, model.High, model.Fail)
@@ -194,10 +196,10 @@ func TestMirrorCountsEachSecretOnce(t *testing.T) {
 	a.Result.Count, a.Result.Fingerprints = 2, []model.Fingerprint{fp(1), fp(2)}
 	b := item("SEC-03", model.Secrets, model.High, model.Fail)
 	b.Result.Count, b.Result.Fingerprints = 3, []model.Fingerprint{fp(2), fp(2), fp(3)} // same secret twice in one file
-	c := item("SEC-12", model.Secrets, model.High, model.Fail)
-	c.Result.Count = 4 // no fingerprints (structural finding): counted as is
+	c := item("SEC-06", model.Secrets, model.High, model.Fail)
+	c.Result.Count = 4 // a config weakness without fingerprints is not a secret
 	s := Compute([]Item{a, b, c}, model.AllDomainKeys())
-	if s.Mirror.Total != 7 || s.Mirror.ByCheck["SEC-02"] != 2 || s.Mirror.ByCheck["SEC-03"] != 1 || s.Mirror.ByCheck["SEC-12"] != 4 {
-		t.Errorf("mirror = %+v, want total 7 (2 + 1 new + 4)", s.Mirror)
+	if s.Mirror.Total != 3 || s.Mirror.ByCheck["SEC-02"] != 2 || s.Mirror.ByCheck["SEC-03"] != 1 || s.Mirror.ByCheck["SEC-06"] != 0 {
+		t.Errorf("mirror = %+v, want total 3 (2 + 1 new)", s.Mirror)
 	}
 }

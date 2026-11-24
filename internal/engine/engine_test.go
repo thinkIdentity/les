@@ -187,3 +187,53 @@ func TestEngineSortedAndParallel(t *testing.T) {
 		t.Errorf("no checks: %v", got)
 	}
 }
+
+// view is a derived check (checks.View).
+type view struct {
+	demo
+	derive func([]model.Result) model.Result
+}
+
+func (v view) Derive(rs []model.Result) model.Result { return v.derive(rs) }
+
+// TestEngineViews: a view runs after every other selected check and sees
+// their results; it never sees a check that was filtered out, and a
+// panicking view becomes Unknown like any check.
+func TestEngineViews(t *testing.T) {
+	count := view{demo{meta("DEMO-09", model.Secrets, "linux"), nil}, func(rs []model.Result) model.Result {
+		return model.Result{CheckID: "DEMO-09", Status: model.Fail, Count: len(rs)}
+	}}
+	boom := view{demo{meta("DEMO-08", model.Secrets, "linux"), nil}, func([]model.Result) model.Result { panic("boom") }}
+	cs := []checks.Check{
+		count, boom,
+		demo{meta("DEMO-01", model.Secrets, "linux"), pass("DEMO-01")},
+		demo{meta("DEMO-02", model.Git, "linux"), pass("DEMO-02")},
+		demo{meta("DEMO-03", model.Git, "darwin"), pass("DEMO-03")}, // other OS: not run, not seen
+	}
+	out := Run(context.Background(), cs, &env.Env{}, opts())
+	if r := find(t, out, "DEMO-09"); r.Status != model.Fail || r.Count != 2 {
+		t.Errorf("view = %+v, want it to see the 2 checks that ran", r)
+	}
+	if r := find(t, out, "DEMO-08"); r.Status != model.Unknown || !strings.Contains(r.Reason, "internal error") {
+		t.Errorf("panicking view = %+v", r)
+	}
+	if out[0].Meta.ID != "DEMO-01" || len(out) != 4 {
+		t.Errorf("outcomes not sorted or wrong count: %v", out)
+	}
+}
+
+// TestEngineCheckOwnTimeout: a check that reads many files may ask for a
+// longer deadline than the engine default (CheckMeta.Timeout).
+func TestEngineCheckOwnTimeout(t *testing.T) {
+	m := meta("DEMO-01", model.Git, "linux")
+	m.Timeout = 2 * time.Second
+	slow := demo{m, func(context.Context) model.Result {
+		time.Sleep(300 * time.Millisecond)
+		return model.Result{CheckID: "DEMO-01", Status: model.Pass}
+	}}
+	o := opts()
+	o.Timeout = 100 * time.Millisecond
+	if r := find(t, Run(context.Background(), []checks.Check{slow}, &env.Env{}, o), "DEMO-01"); r.Status != model.Pass {
+		t.Errorf("check with its own longer timeout = %+v", r)
+	}
+}

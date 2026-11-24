@@ -82,6 +82,9 @@ func BuildHome(dir, persona string) error {
 			files[k] = v
 		}
 	}
+	if persona != "clean" {
+		addFakeSecrets(files)
+	}
 	for rel, content := range files {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -97,4 +100,24 @@ func BuildHome(dir, persona string) error {
 		}
 	}
 	return nil
+}
+
+// MessyMirror is the exposure-mirror count the generated secrets in the
+// dev-messy and compromised homes must produce: seven distinct secrets, one
+// of which (the OpenAI key) appears twice and must be counted once.
+const MessyMirror = 7
+
+// addFakeSecrets adds newly generated fake secrets to a messy home, one per
+// SEC check that reads files (07 P7: generated at run time, never stored).
+func addFakeSecrets(files map[string]string) {
+	openai := FakeSecret("openai")
+	files[".zshrc"] += "export OPENAI_API_KEY=" + openai + "\n"                       // SEC-02
+	files[".zsh_history"] = ": 1700000000:0;export OPENAI_API_KEY=" + openai + "\n" + // the same key again (SEC-03, de-duplicated)
+		": 1700000100:0;git clone https://dev:" + FakeSecret("github") + "@github.com/o/r.git\n" // SEC-03
+	files[".aws/credentials"] = "[default]\naws_access_key_id = " + FakeSecret("aws-key-id") +
+		"\naws_secret_access_key = " + FakeSecret("aws-secret-key") + "\n" // SEC-04: one credential
+	files[".npmrc"] += "//registry.npmjs.org/:_authToken=" + FakeSecret("npm") + "\n"      // SEC-05
+	files["projects/app/.env"] += "STRIPE_SECRET_KEY=" + FakeSecret("stripe") + "\n"       // SEC-10
+	files[".ssh/id_ed25519"] = string(OpenSSHKey("ed25519", 0, false))                     // SEC-08
+	files["Documents/notes.md"] = "# Alerts\nSlack bot: " + FakeSecret("slack-bot") + "\n" // SEC-11
 }
