@@ -185,3 +185,19 @@ func TestGradeBands(t *testing.T) {
 		}
 	}
 }
+
+// TestMirrorCountsEachSecretOnce: the same secret in .zshrc (SEC-02) and in
+// shell history (SEC-03) is one secret to steal, not two (09 C1).
+func TestMirrorCountsEachSecretOnce(t *testing.T) {
+	fp := func(b byte) model.Fingerprint { return model.Fingerprint{b} }
+	a := item("SEC-02", model.Secrets, model.High, model.Fail)
+	a.Result.Count, a.Result.Fingerprints = 2, []model.Fingerprint{fp(1), fp(2)}
+	b := item("SEC-03", model.Secrets, model.High, model.Fail)
+	b.Result.Count, b.Result.Fingerprints = 3, []model.Fingerprint{fp(2), fp(2), fp(3)} // same secret twice in one file
+	c := item("SEC-12", model.Secrets, model.High, model.Fail)
+	c.Result.Count = 4 // no fingerprints (structural finding): counted as is
+	s := Compute([]Item{a, b, c}, model.AllDomainKeys())
+	if s.Mirror.Total != 7 || s.Mirror.ByCheck["SEC-02"] != 2 || s.Mirror.ByCheck["SEC-03"] != 1 || s.Mirror.ByCheck["SEC-12"] != 4 {
+		t.Errorf("mirror = %+v, want total 7 (2 + 1 new + 4)", s.Mirror)
+	}
+}

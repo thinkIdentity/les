@@ -160,7 +160,7 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 
 | Asset | Source | Refresh |
 |-------|--------|---------|
-| `secrets/rules.json` (~40 token types) | Adapted from gitleaks rules (MIT, attributed) plus vendor-published token formats | Quarterly release |
+| `secrets/rules.go` (49 rules: 44 high-confidence, 5 low) | Adapted from gitleaks rules (MIT, attributed in `NOTICE`) plus vendor-published token formats. A Go table, not `rules.json`: checksum validators are code, and a typo fails compilation and `TestRulesCompile` rather than surfacing at runtime | Quarterly release |
 | `platform/eol.json` (OS support dates) | Vendor lifecycle pages, transcribed by hand at release time | Quarterly; stale-binary warning after 120 days |
 | `checks/*/meta` (fix text, refs) | In-house; references to CIS / ATT&CK IDs only | Each release |
 | `report/templates/*.tmpl`, `assets/report.css`, `assets/report.js` | In-house (the mock UI is the design reference) | Each release |

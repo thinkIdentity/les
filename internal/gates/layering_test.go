@@ -141,7 +141,9 @@ func TestLayering(t *testing.T) {
 			t.Errorf("%s: package %q has no layer in layering_test.go; add it deliberately", gf.rel, gf.pkg)
 			continue
 		}
-		isCheck := strings.HasPrefix(gf.pkg, "internal/checks/")
+		// The secrets engine handles secret bytes, so it is held to the same
+		// rules as a check: no direct OS access, only env.FS.
+		isCheck := strings.HasPrefix(gf.pkg, "internal/checks/") || gf.pkg == "internal/secrets"
 		for _, imp := range importPaths(gf.file) {
 			// Internal imports: same or lower layer only.
 			if rel, ok := strings.CutPrefix(imp, modulePath+"/"); ok {
@@ -182,7 +184,7 @@ func TestLayering(t *testing.T) {
 // protects the goroutine it runs in, so checks must not start their own.
 func TestChecksStartNoGoroutines(t *testing.T) {
 	for _, gf := range parseProductionFiles(t) {
-		if !strings.HasPrefix(gf.pkg, "internal/checks/") {
+		if !strings.HasPrefix(gf.pkg, "internal/checks/") && gf.pkg != "internal/secrets" {
 			continue
 		}
 		ast.Inspect(gf.file, func(n ast.Node) bool {

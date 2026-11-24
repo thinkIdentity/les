@@ -86,3 +86,6 @@ jobs:
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s ./internal/parsers/
             echo "::endgroup::"
           done
+      - name: fuzz the secrets matcher for 30 s
+        shell: bash
+        run: go test -run '^$' -fuzz '^FuzzMatcher$' -fuzztime 30s ./internal/secrets/

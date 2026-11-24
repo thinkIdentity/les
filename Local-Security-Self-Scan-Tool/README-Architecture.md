@@ -475,7 +475,7 @@ LES/                      # repo root = Go module root
 │   ├── safeexec/         # C07 Runner + allow-list
 │   ├── fswalk/           # C08 walker + FileIndex
 │   ├── parsers/          # C09 ini, sshkey, jsonc, pth, dotenv, plist(via plutil), yamlsubset
-│   ├── secrets/          # C10 rules.json (embedded), matcher, evidence builder
+│   ├── secrets/          # C10 rules.go, streaming matcher, fingerprints, evidence builder
 │   ├── coverage/         # C11 recorder
 │   ├── env/              # Env struct + interfaces
 │   ├── engine/           # C12 registry + runner

@@ -300,6 +300,23 @@ type Result struct {
 	// Partial is true when some candidate files were skipped or truncated, so
 	// a Pass is not a complete pass (09 C4).
 	Partial bool `json:"partial,omitempty"`
+	// Fingerprints identify each secret instance behind Count, so the
+	// exposure mirror counts a secret found in several files once (09 C1).
+	// They are keyed HMACs that only mean something inside this process and
+	// are never exported: no JSON, no report, no log.
+	Fingerprints []Fingerprint `json:"-"`
+}
+
+// Fingerprint identifies one secret within a single run: the first 16 bytes
+// of HMAC-SHA256 over the secret under a random key that exists only in
+// memory (package secrets). Two runs give different fingerprints for the same
+// secret, so a leaked fingerprint can't be compared or brute-forced offline.
+type Fingerprint [16]byte
+
+// MarshalText refuses to serialise a fingerprint, so one can never reach a
+// report or log even through a type that forgets `json:"-"`.
+func (Fingerprint) MarshalText() ([]byte, error) {
+	return nil, fmt.Errorf("fingerprints are never serialised (09 C1)")
 }
 
 // Effective returns the severity used for scoring: the result's own if set,

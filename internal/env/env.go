@@ -8,6 +8,7 @@ package env
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"time"
 
@@ -25,6 +26,10 @@ type FS interface {
 	ReadDir(name string) ([]fs.DirEntry, error)
 	// ReadFile reads at most limit bytes of name.
 	ReadFile(name string, limit int64) ([]byte, error)
+	// Open opens name for streaming reads of at most limit bytes; reading
+	// past the limit returns an error wrapping fswalk.ErrTruncated. Used by
+	// the secrets scanner to read large files in chunks (09 C4, C6).
+	Open(name string, limit int64) (io.ReadCloser, error)
 }
 
 // Runner runs allow-listed OS commands by ID (real implementation:
