@@ -406,7 +406,7 @@ func TestMinimalEnvAndSystemRoot(t *testing.T) {
 	}
 	vars := map[string]string{"SystemRoot": `D:\Win\`, "USERPROFILE": `D:\Users\u`, "TEMP": "relative", "AWS_SECRET_ACCESS_KEY": "x"}
 	win := MinimalEnv("windows", func(k string) string { return vars[k] })
-	want := []string{`SystemRoot=D:\Win`, `WINDIR=D:\Win`, `SystemDrive=D:`, `PSModulePath=D:\Win\System32\WindowsPowerShell\v1.0\Modules`, `USERPROFILE=D:\Users\u`}
+	want := []string{`SystemRoot=D:\Win`, `WINDIR=D:\Win`, `SystemDrive=D:`, `PSModulePath=D:\Win\System32\WindowsPowerShell\v1.0\Modules`, `PSModuleAnalysisCachePath=NUL`, `USERPROFILE=D:\Users\u`}
 	if !slices.Equal(win, want) {
 		t.Errorf("windows env =\n%q\nwant\n%q", win, want)
 	}

@@ -297,3 +297,11 @@ A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton)
 - VPNs are read from `rasphone.pbk` instead of `Get-VpnConnection`.
 - The firewall stays in PowerShell: CI runs as an administrator, so it cannot prove a standard user can read `SharedAccess\Parameters\FirewallPolicy`.
 - Binary-size gate, `TestMemoryCeiling`, and `TestLoadKPIs` (the S1 harness).
+
+**Applied in B9b (2026-11-24):**
+- `TestE2ENoNetwork` on the built binary: the network is cut by `sudo unshare --net` (Linux), `sandbox-exec` (macOS) and Windows Firewall block rules (Windows) instead of `unshare -rn`, `pfctl` and Windows Sandbox. 07 B9 gives the reasons.
+- Each method is proved before the run: only `lo` in the new namespace, a loopback listener refused inside the sandbox, the rule count and enabled profiles in the firewall.
+- NET-01 on Linux may differ, because a new network namespace has no listening sockets. Every other check must match.
+- `TestE2EFilesUnchanged`: the file-system diff, which also runs locally on a generated home.
+- The `fuzz-long` workflow runs each of the 8 fuzz targets for 1 h. It is started by hand because the repository is private.
+- `govulncheck` is not added yet: installing it needs the maintainer's approval (CLAUDE.md §1).

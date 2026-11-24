@@ -209,6 +209,12 @@ PowerShell inventory starts while the files are being walked, so its start-up
 time is hidden behind the walk.
 LES changes only its own priority, never system settings.
 
+**Writes only its report.** LES writes nothing but the report files in the report
+folder. One exception is outside its control: on Windows, PowerShell 5.1 updates its
+own start-up speed file (`%LOCALAPPDATA%\Microsoft\Windows\PowerShell\StartupProfileData-NonInteractive`)
+every time it starts, and has no setting to stop that. LES turns off PowerShell's other
+cache (`PSModuleAnalysisCachePath=NUL`).
+
 ## Guarantees and how they are tested
 
 Every pull request runs these on macOS, Linux and Windows; a failure blocks the merge.
@@ -229,6 +235,7 @@ Every pull request runs these on macOS, Linux and Windows; a failure blocks the 
 | No secret value appears in any output | `TestCanaryNoLeak`: 52 generated canaries in every kind of file, the environment, a file name and a panic message; the full scan with `--debug --verbose-coverage --json` must not show any of them in raw, base64, hex, URL, HTML, JS or UTF-16 form |
 | Each secret is counted once | `TestDevMessyMirror`, `TestMirrorCountsEachSecretOnce` (per-run keyed fingerprints that exist only in memory) |
 | LES's own source holds no secrets | `TestRepoHasNoSecrets`: every file in the repository is scanned on every test run |
+| Works with the network off; changes no file but its report | `TestE2ENoNetwork` (CI: the built binary scans the runner normally and with the network cut off; every check must match), `TestE2EFilesUnchanged` (no file changes in the home, working folder, `$HOME` or temp folder) |
 | Light on the machine | `TestFSReadRate` (content reads paced to the cap), `TestMemoryCeiling` (peak memory well under the 300 MB KPI), binary size ≤ 15 MB per target (`build.sh --all` fails otherwise) |
 | Clean architecture | `TestLayering`: imports point downwards; only designated packages may touch the OS |
 
