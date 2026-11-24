@@ -5,18 +5,18 @@ An offline, consent-first, read-only security self-scan for developer laptops
 machine right now and how to fix it. It writes one local HTML report and
 sends nothing over the network.
 
-> **Status: v0.7.0 (increment B7 of 11).** `les` asks for consent, walks
+> **Status: v0.8.1 (increment B8 of 11).** `les` asks for consent, walks
 > your home folder once by name and metadata (skipping cloud-only files,
-> network drives and protected folders), and runs **79 checks on macOS and
-> 77 on Linux**: secrets (17), supply chain (16), AI agents and IDE (7), Git
-> (6), the OS baseline (disk encryption, firewall, updates, SIP / Secure
-> Boot …), persistence (LaunchAgents, systemd units, cron, shell-file
-> tampering), local network exposure (listening services, proxies, root
-> certificates, hosts file) and the browser (extensions, versions, remote
-> debugging). The report shows the **exposure mirror** (secrets an
-> infostealer could take now, **never their values**), compromise signals
-> and the attack-chain strip. On Windows the 52 cross-platform checks run;
-> its OS-specific checks come in v0.8.0.
+> network drives and protected folders), and runs **81 checks on Windows,
+> 79 on macOS and 77 on Linux**: secrets (17), supply chain (16), AI agents
+> and IDE (7), Git (6), the OS baseline (disk encryption, firewall,
+> antivirus, updates, Secure Boot …), persistence (Run keys, scheduled
+> tasks, LaunchAgents, systemd units, shell-file tampering), local network
+> exposure (listening services, proxies, root certificates, hosts file) and
+> the browser (extensions, versions, remote debugging). The report shows the
+> **exposure mirror** (secrets an infostealer could take now, **never their
+> values**), compromise signals and the attack-chain strip. Hardening and
+> the signed release follow in v0.9.0–v1.0.0.
 > Build plan:
 > [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
@@ -31,24 +31,50 @@ sends nothing over the network.
 | v0.4.0 | B4 File walker & parsers | Metadata-only walk with coverage numbers, scoped file access, config/key parsers | ✅ |
 | v0.5.0 | B5 Secrets engine | The exposure mirror: 17 secret checks; secrets found and counted once, never shown | ✅ |
 | v0.6.0 | B6 Developer checks | Supply chain, AI agents & IDE, Git checks; attack-chain steps 1–4 filled | ✅ |
-| **v0.7.0** | **B7 macOS & Linux checks** | **OS baseline, persistence, local network, browser; non-admin coverage 93% (macOS) / 92% (Ubuntu) on CI** | ✅ |
-| v0.8.0 | B8 Windows checks | OS baseline, persistence, local network, browser | In progress: OS baseline (B8a) built; persistence, network and browser next |
-| v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Planned |
+| v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser; non-admin coverage 93% (macOS) / 92% (Ubuntu) on CI | ✅ |
+| **v0.8.1** | **B8 Windows checks** | **Registry (stdlib, scoped), OS baseline, persistence, local network, browser; non-admin coverage 96% on the Windows CI runner** (v0.8.0 = B8a only) | ✅ |
+| v0.9.0 / v1.0.0 | B9–B10 | Hardening, signed release | Next |
 
 ## Get LES
 
-**Team members:** signed executables for each OS will be attached to
-[GitHub Releases](https://github.com/thinkIdentity/les/releases) together with
-`SHA256SUMS` and the source code. No release is published yet; until then,
-build from source (one command, below).
+There are two ways, and both give the same program: one self-contained
+executable with no installer and no dependencies.
 
-**Build from source** (needs Go 1.26, nothing else):
+**1. Download a package** (for developers who don't want to build). From
+v1.0.0, each [GitHub Release](https://github.com/thinkIdentity/les/releases)
+will carry signed packages plus `SHA256SUMS` and the source code:
+
+| OS | Package | What is inside |
+|----|---------|----------------|
+| macOS | `les-<version>-macos.dmg`: run from the disk or drag anywhere; no admin password | `les` (universal: Apple silicon and Intel) |
+| macOS | `les-<version>-macos.pkg`: installs `les` into `/usr/local/bin` so it is on `PATH`; asks for an admin password | the same `les` |
+| Windows | `les-<version>-windows-<arch>.zip` | `les.exe` (Authenticode-signed) |
+| Linux | `les-<version>-linux-<arch>.tar.gz` | `les` |
+
+Packages are built in v1.0.0 (B10). **Signing certificates are not in place
+yet**, so the first packages are for internal use: macOS Gatekeeper and
+Windows SmartScreen will warn that the developer can't be verified, and the
+release notes will give the one-time steps to allow them (always check the
+file against `SHA256SUMS` first). Once an Apple Developer ID and a Windows
+code-signing certificate are available, the same packages are signed,
+notarised and stapled, so they open offline without warnings. Until v1.0.0,
+the unsigned files that `./build.sh --all` writes to `dist/` can be shared
+inside the team, with the same warnings.
+
+**2. Build from source** (needs Go 1.26, nothing else):
 
 ```bash
 git clone https://github.com/thinkIdentity/les.git && cd les
 go env -w GOTOOLCHAIN=local GOFLAGS=-mod=readonly   # once per machine
-./build.sh                                          # -> bin/les   (Windows: .\build.ps1 -> bin\les.exe)
+./build.sh                                          # macOS / Linux -> bin/les
 ./bin/les --version
+```
+
+```powershell
+git clone https://github.com/thinkIdentity/les.git; cd les
+go env -w GOTOOLCHAIN=local GOFLAGS=-mod=readonly   # once per machine
+.\build.ps1                                         # Windows -> bin\les.exe
+.\bin\les.exe --version
 ```
 
 `./build.sh --all` cross-compiles all six targets (macOS, Windows and Linux on
@@ -56,9 +82,17 @@ amd64/arm64) into `dist/` with a `SHA256SUMS` file for sharing.
 
 ## Run it
 
-```bash
-./bin/les
-```
+From a terminal, in the folder that holds the program:
+
+| OS | Command |
+|----|---------|
+| macOS, Linux | `./bin/les` (or `./les` from an unpacked package) |
+| Windows, PowerShell | `.\bin\les.exe` (or `.\les.exe` from an unpacked package) |
+| Windows, Command Prompt | `bin\les.exe` |
+
+No wrapper script (`.bat`, `.sh`) is needed: LES is a single executable. All
+options below work the same way on every OS, for example
+`.\bin\les.exe --yes --only os --no-open`.
 
 1. LES prints what it **will read**, what it will **never** do (no network, no
    installs, no secret values shown, no browser cookie/password databases, no
@@ -154,8 +188,8 @@ Invalid combinations are rejected with exit code `2`, for example
 | `3` | Consent declined: nothing was read |
 | `4` | The report could not be written (nothing partial is left) |
 | `5` | Internal error |
-
-`6` (time budget reached) and `130` (Ctrl-C) arrive with the file walker.
+| `6` | Time budget reached: a partial report was written |
+| `130` | Stopped with Ctrl-C: a partial report was written |
 
 ## How LES stays safe and light
 

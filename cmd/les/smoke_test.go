@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"runtime"
 	"strings"
@@ -9,8 +10,10 @@ import (
 	"time"
 
 	"github.com/thinkIdentity/les/internal/checks"
+	"github.com/thinkIdentity/les/internal/checks/oskit"
 	"github.com/thinkIdentity/les/internal/engine"
 	"github.com/thinkIdentity/les/internal/model"
+	"github.com/thinkIdentity/les/internal/safeexec"
 	"github.com/thinkIdentity/les/internal/scope"
 )
 
@@ -33,7 +36,7 @@ func TestSmokeOSChecks(t *testing.T) {
 	outs := engine.Run(context.Background(), checks.All(), e, engine.Options{OS: e.Facts.OS, Domains: plan.Domains, Workers: 2})
 	want := 22 // macOS and Linux: OS baseline, persistence, network, browser (B7)
 	if runtime.GOOS == "windows" {
-		want = 20 // OS-00, the Windows OS baseline (B8a), PER-07, PER-08, BRW-01, -02, -04, -05
+		want = 30 // OS-00, the Windows OS baseline, persistence, network and browser checks (B8)
 	}
 	if len(outs) < want {
 		t.Fatalf("only %d OS checks ran", len(outs))
@@ -56,6 +59,13 @@ func TestSmokeOSChecks(t *testing.T) {
 		t.Logf("%-6s %-14s %s%s", o.Meta.ID, r.Status, r.Reason, label)
 	}
 	t.Logf("%s %s: %d of %d checks answered without admin rights (%.0f%%)", e.Facts.OSName, e.Facts.OSVersion, known, len(outs), 100*float64(known)/float64(len(outs)))
+	if runtime.GOOS == "windows" {
+		// The inventory ran once for the scan (oskit.RunShared): this reuses it.
+		var inv struct{ Timing map[string]int64 }
+		if o := oskit.RunShared(context.Background(), e, safeexec.WindowsInventory); o.OK() && json.Unmarshal([]byte(o.Text), &inv) == nil {
+			t.Logf("inventory timing (cumulative ms after each part): %v", inv.Timing)
+		}
+	}
 	for _, c := range e.Cov.Manifest().Commands {
 		if c.Ms > 2000 {
 			t.Logf("slow command: %s took %d ms (exit %d %s)", c.ID, c.Ms, c.Exit, c.Error)
