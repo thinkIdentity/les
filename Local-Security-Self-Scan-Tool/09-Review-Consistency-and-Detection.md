@@ -312,3 +312,11 @@ A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton)
 - The 120-day old-build warning.
 - `consent.Text`, the localisation hook, covering the consent screens only.
 - Error-message polish.
+
+**Applied in B10a (2026-11-30):**
+- A9 is completed: commit and time come from `-buildvcs`, `-trimpath` removes paths, and `TestReproducible` proves two clean builds from different paths are identical.
+- Packages are written by a stdlib packer (`.tar.gz`, `.zip`, reproducible) and Apple's own tools (`.dmg`, `.pkg`).
+- The SBOM is CycloneDX 1.6, generated from the binaries' build information.
+- The Windows double-click Enter.
+- Not byte-reproducible: `.dmg` and `.pkg` (both formats embed creation data). The binary inside them is reproducible and is listed in the SBOM.
+- Found while building: `pkgbuild` turns extended attributes into `._` files that the installer would write into `/usr/local`. macOS app provenance (`com.apple.provenance`) can stop `xattr -c` from removing them, so `packaging/macos/package.sh` checks the payload and fails rather than ship such a package.

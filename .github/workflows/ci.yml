@@ -94,6 +94,80 @@ jobs:
       - name: list artefacts
         run: ls -l dist && cat dist/SHA256SUMS
 
+  reproducible:
+    # 07 §4 B10: two clean builds give identical bytes. TestReproducible builds
+    # all six targets twice from two source paths with empty caches; then the
+    # release packages are built twice, the second time from a copy of the
+    # checkout at another path with an empty cache, and SHA256SUMS must match
+    # (.tar.gz, .zip and SBOM; the macOS .dmg and .pkg are built in "packages").
+    name: reproducible build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: TestReproducible (6 targets)
+        env:
+          LES_REPRO: "1"
+        run: go test -run '^TestReproducible$' -v ./cmd/les/
+      - name: release packages twice, compare SHA256SUMS
+        run: |
+          ./build.sh --release
+          cp dist/release/SHA256SUMS "$RUNNER_TEMP/first"
+          copy="$RUNNER_TEMP/second/a/longer/path/les"
+          mkdir -p "$copy" && cp -R . "$copy"
+          (cd "$copy" && rm -rf dist && GOCACHE="$RUNNER_TEMP/empty-cache" ./build.sh --release)
+          cat dist/release/SHA256SUMS
+          diff "$RUNNER_TEMP/first" "$copy/dist/release/SHA256SUMS"
+
+  packages:
+    # The macOS .dmg / .pkg and the Windows build.ps1 -Release path, checked
+    # by opening each package and running the program inside with --version.
+    name: packages (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: build and check the macOS packages
+        if: runner.os == 'macOS'
+        run: |
+          ./build.sh --release
+          cat dist/release/SHA256SUMS
+          test "$(lipo -archs dist/les-darwin-universal)" = "x86_64 arm64"
+          pkgutil --payload-files dist/release/*-macos.pkg | tee "$RUNNER_TEMP/payload"
+          test "$(grep -c . "$RUNNER_TEMP/payload")" = 5   # ., usr, usr/local, usr/local/bin, les
+          mnt="$RUNNER_TEMP/dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mnt" dist/release/*-macos.dmg
+          ls -l "$mnt"
+          "$mnt/les" --version
+          hdiutil detach "$mnt"
+      - name: build and check the Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\build.ps1 -Release
+          Get-Content dist/release/SHA256SUMS
+          $zip = Get-ChildItem dist/release -Filter '*-windows-amd64.zip' | Select-Object -First 1
+          Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP/zip"
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/zip" -Recurse -Filter les.exe | Select-Object -First 1
+          & $exe.FullName --version
+          if ($LASTEXITCODE -ne 0) { throw "les.exe --version failed" }
+
   fuzz:
     name: fuzz parsers (short)
     runs-on: ubuntu-latest

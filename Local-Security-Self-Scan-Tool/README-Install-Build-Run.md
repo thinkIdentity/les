@@ -26,44 +26,50 @@ flowchart LR
 
 **How the diagram works:** the release page is the only time the network is involved, and you are the one downloading. Check two things before running: the file's hash matches the published `SHA256SUMS`, and the signature is valid. If either fails, the file may have been tampered with, so delete it.
 
-| OS | File |
-|----|------|
-| macOS (universal) | `les-macos-universal.zip` (notarized) |
-| Windows x64 / ARM64 | `les-windows-amd64.exe` / `les-windows-arm64.exe` (Authenticode-signed) |
-| Linux x86_64 / arm64 | `les-linux-amd64` / `les-linux-arm64` + `SHA256SUMS.minisig` |
+| OS | File | Notes |
+|----|------|-------|
+| macOS (universal) | `les-<version>-macos.dmg` | Run `les` from the disk image; no admin password |
+| macOS (universal) | `les-<version>-macos.pkg` | Installs `/usr/local/bin/les`; asks for an admin password |
+| Windows x64 / ARM64 | `les-<version>-windows-amd64.zip` / `-arm64.zip` | `les.exe` inside |
+| Linux x86_64 / arm64 | `les-<version>-linux-amd64.tar.gz` / `-arm64.tar.gz` | `les` inside |
+| All | `SHA256SUMS`, `les-<version>.cdx.json` | Checksums of every file; CycloneDX SBOM |
+
+Every package also holds `LICENSE`, `NOTICE` and `README.txt`, a short version of this section. Until the signing certificates exist (07 §4 B10), packages are **unsigned and for internal use**. Check `SHA256SUMS`, then follow the one-time Gatekeeper or SmartScreen steps in `README.txt`. The signature checks below apply once releases are signed (B10b).
 
 ### A3. Verify
 
 **macOS**
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
-unzip les-macos-universal.zip
-codesign --verify --strict --verbose=2 les          # expect: valid on disk, satisfies its Designated Requirement
-spctl --assess --type execute --verbose les          # expect: accepted, source=Notarized Developer ID
+# signed releases only:
+spctl --assess --type open --context context:primary-signature --verbose les-<version>-macos.dmg
+pkgutil --check-signature les-<version>-macos.pkg    # expect: Developer ID Installer, notarized
+codesign --verify --strict --verbose=2 /Volumes/LES*/les   # expect: valid on disk
 ```
 
 **Windows (PowerShell)**
 ```powershell
-(Get-FileHash .\les-windows-amd64.exe -Algorithm SHA256).Hash   # compare with SHA256SUMS
-Get-AuthenticodeSignature .\les-windows-amd64.exe              # expect: Status = Valid
+(Get-FileHash .\les-<version>-windows-amd64.zip -Algorithm SHA256).Hash   # compare with SHA256SUMS
+Expand-Archive .\les-<version>-windows-amd64.zip -DestinationPath .
+Get-AuthenticodeSignature .\les-<version>-windows-amd64\les.exe   # signed releases: Status = Valid
 ```
 
 **Linux**
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
-minisign -Vm SHA256SUMS -P <published-public-key>    # optional; the key is published on the release page
-chmod +x les-linux-amd64
+tar -xzf les-<version>-linux-amd64.tar.gz
 ```
-`minisign` is an optional third-party tool. If you don't have it, compare the SHA-256 with the value shown on the release page, viewed over HTTPS.
+How `SHA256SUMS` itself is signed is decided in B10b. Until then, compare it with the copy on the release page, viewed over HTTPS.
 
 ### A4. Run
 
 ```bash
-./les                       # macOS / Linux: interactive consent, then scan
-.\les-windows-amd64.exe     # Windows
+/Volumes/LES*/les           # macOS, from the .dmg (or: les, after installing the .pkg)
+./les-<version>-linux-amd64/les   # Linux
+.\les.exe                   # Windows, in PowerShell; or double-click les.exe
 ```
 
-You'll see what will be read, what will **never** happen, and where the report goes. Choose the categories (default: **No**). When the scan finishes, LES prints the report path and offers to open it in your default browser. That opens a local file and makes no network request.
+Started by a double-click in Explorer, `les.exe` ends with "Press Enter to close this window.", so the summary stays readable. You'll see what will be read, what will **never** happen, and where the report goes. Choose the categories (default: **No**). When the scan finishes, LES prints the report path and offers to open it in your default browser. That opens a local file and makes no network request.
 
 **Common options**
 
@@ -97,7 +103,7 @@ You'll see what will be read, what will **never** happen, and where the report g
 | Linux | Some checks show Unknown | Expected without `--elevated` (for example `ufw status`). It is never counted as a pass |
 
 ### A6. Remove
-Delete the binary and the `les-reports` folder. LES installs nothing, so there is nothing else to remove. **Delete reports once you have acted on them**, because they show where your secrets are.
+Delete the binary (or the `.dmg`, the unzipped folder) and the `les-reports` folder. After the `.pkg`: `sudo rm /usr/local/bin/les && sudo pkgutil --forget com.github.thinkidentity.les`. LES writes nothing else, so there is nothing else to remove. **Delete reports once you have acted on them**, because they show where your secrets are.
 
 ---
 
@@ -153,6 +159,8 @@ done
 ```
 **Windows (PowerShell):** `.\build.ps1 -All` does the same.
 
+Release builds are reproducible (07 §4 B10): `-trimpath`, `-buildvcs=true` (commit and commit time come from git, not from the clock), `CGO_ENABLED=0` and only the version in `-ldflags`. `TestReproducible` builds twice from two paths with empty caches and compares the hashes.
+
 ### B5. Test
 ```bash
 go test ./...                                  # unit + integration (fakes, generated fixtures)
@@ -175,10 +183,12 @@ go test -cover ./... -coverprofile coverage.out && go tool cover -func coverage.
 
 ### B7. Release (maintainers)
 ```bash
-./build.sh --release          # reproducible build + universal macOS + SHA256SUMS + SBOM
-./build.sh --sign             # codesign + notarize (macOS); signtool (Windows); minisign (Linux)
+./build.sh --release          # 6 binaries, then dist/release/: .tar.gz, .zip, .dmg + .pkg (on a Mac), SBOM, SHA256SUMS
+.\build.ps1 -Release          # the same on Windows, without .dmg and .pkg
 ```
-Secrets for signing come **only** from environment variables in CI or on the maintainer's machine: `APPLE_TEAM_ID`, `APPLE_ID`, `APPLE_APP_PASSWORD` (app-specific), `WIN_SIGN_PROFILE` (or certificate thumbprint), `MINISIGN_SECRET_KEY_FILE`. They are never written into scripts, logs or the repository.
+`SOURCE_DATE_EPOCH` (default: the last commit's time) is the time stamp of every entry in the `.tar.gz` and `.zip`, so they, the binaries and the SBOM are identical on every rebuild of the same commit. `.dmg` and `.pkg` embed creation data and differ per build; the CI `packages` job opens both and runs the program inside.
+
+Signing (B10b) runs only when the certificates are configured. Secrets for signing come **only** from environment variables in CI or on the maintainer's machine: `APPLE_TEAM_ID`, `APPLE_ID`, `APPLE_APP_PASSWORD` (app-specific), `WIN_SIGN_PROFILE` (or certificate thumbprint), `MINISIGN_SECRET_KEY_FILE`. They are never written into scripts, logs or the repository.
 
 ### B8. Troubleshooting
 | Symptom | Cause | Fix |
@@ -187,4 +197,5 @@ Secrets for signing come **only** from environment variables in CI or on the mai
 | `TestNoNetworkPackages` fails | Something imported `net`/`net/http` (often through a convenience package) | Replace it with a stdlib alternative that doesn't use the network |
 | Golden HTML diff | You changed the template | Review the diff, then run with `-update` |
 | `codesign` "resource fork… not allowed" | Extended attributes on the binary | `xattr -cr dist/` before signing |
+| `package.sh`: "would install AppleDouble '._' files" | macOS app provenance (`com.apple.provenance`) is on the script files (for example, edited by an app), and `xattr -c` cannot remove it from new files | Run `bash ./build.sh --release`, or build from a fresh clone |
 | macOS E2E prompts during CI | TCC on runner | E2E uses `--home` fixtures outside protected folders |
