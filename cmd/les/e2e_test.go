@@ -27,7 +27,7 @@ import (
 //
 // Locally they scan a generated home with the categories that read nothing
 // outside it (sec, aia, git), so a developer's `go test` never scans their
-// machine (CLAUDE.md §1). With LES_E2E=1, which CI sets on its disposable
+// machine (project rule). With LES_E2E=1, which CI sets on its disposable
 // runners, they scan every category, and run LES a second time with the
 // network cut off for LES and every command it starts:
 //

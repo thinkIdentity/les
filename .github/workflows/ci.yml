@@ -1,6 +1,6 @@
-# CI for LES (07-Solution-Design-Phased.md §5).
+# CI for LES.
 # Third-party actions are pinned to full commit SHAs and were approved by the
-# maintainer on 2026-11-22. Versions are at least 7 days old (secure_dev_rules.md):
+# maintainer on 2026-11-22. Versions are at least 7 days old:
 #   actions/checkout v7.0.1  (published 2026-07-20)
 #   actions/setup-go v7.0.0  (published 2026-07-16; v7.1.0 skipped: < 7 days old)
 name: ci

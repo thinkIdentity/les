@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -154,7 +155,9 @@ func TestForbiddenNetwork(t *testing.T) {
 }
 
 // TestGitignoreHasEnv fails if secret file patterns are not ignored
-// (secure_dev_rules.md: .env in .gitignore before the first commit).
+// (.env must be in .gitignore before the first commit), or if the
+// maintainer-only files (AI-assistant settings, working rules and planning
+// documents) could be committed again.
 func TestGitignoreHasEnv(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), ".gitignore"))
 	if err != nil {
@@ -164,7 +167,8 @@ func TestGitignoreHasEnv(t *testing.T) {
 	for _, l := range strings.Split(string(data), "\n") {
 		lines = append(lines, strings.TrimSpace(l))
 	}
-	for _, want := range []string{".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "les-reports/", "bin/", "dist/"} {
+	for _, want := range []string{".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "les-reports/", "bin/", "dist/",
+		"/.claude/", "/CLAUDE.md", "/secure_dev_rules.md", "/Local-Security-Self-Scan-Tool/"} {
 		if !slices.Contains(lines, want) {
 			t.Errorf(".gitignore is missing %q", want)
 		}
@@ -219,17 +223,34 @@ func TestNoInvisibleCharactersInSource(t *testing.T) {
 	}
 }
 
-// TestGoModPinned fails unless go.mod pins both the language version and the
-// exact toolchain (reproducible builds; GOTOOLCHAIN=local never downloads).
+// TestGoModPinned fails unless go.mod's go line names an exact Go release
+// (1.x.y) and the tests run on exactly that release. The go line is the one
+// version source: actions/setup-go reads it (go-version-file), and it ignores
+// a toolchain line, which once made CI and v1.0.0-beta.1 build with an older
+// Go than intended. With GOTOOLCHAIN=local, Go never downloads another
+// toolchain, so this test is what catches a mismatch.
 func TestGoModPinned(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), "go.mod"))
 	if err != nil {
 		t.Fatalf("read go.mod: %v", err)
 	}
 	s := string(data)
-	for _, want := range []string{"module " + modulePath + "\n", "\ngo 1.", "\ntoolchain go1."} {
-		if !strings.Contains(s, want) {
-			t.Errorf("go.mod is missing %q", strings.TrimSpace(want))
+	if !strings.Contains(s, "module "+modulePath+"\n") {
+		t.Errorf("go.mod is missing %q", "module "+modulePath)
+	}
+	var goLine string
+	for line := range strings.Lines(s) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "go "); ok {
+			goLine = v
 		}
+		if strings.HasPrefix(strings.TrimSpace(line), "toolchain ") {
+			t.Errorf("go.mod has %q: setup-go ignores it; put the exact release on the go line instead", strings.TrimSpace(line))
+		}
+	}
+	if strings.Count(goLine, ".") != 2 {
+		t.Fatalf("go.mod go line %q must be an exact release such as 1.26.11", goLine)
+	}
+	if got := runtime.Version(); got != "go"+goLine {
+		t.Errorf("tests run on %s, but go.mod pins go %s: install that release (CI: setup-go go-version-file)", got, goLine)
 	}
 }

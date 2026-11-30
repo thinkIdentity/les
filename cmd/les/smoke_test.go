@@ -22,7 +22,7 @@ import (
 // panic or hit an internal error, and every Unknown says why. It runs only
 // with LES_SMOKE=1, which CI sets on its disposable macOS, Ubuntu and
 // Windows runners; a developer's `go test` never runs it (real-machine scans
-// are the maintainer's, CLAUDE.md §1). It reads no home folder: the scan
+// are the maintainer's). It reads no home folder: the scan
 // folder is empty, so home-based checks are Unknown or Not applicable.
 func TestSmokeOSChecks(t *testing.T) {
 	if os.Getenv("LES_SMOKE") != "1" {
