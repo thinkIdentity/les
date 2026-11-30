@@ -2,8 +2,7 @@
 # this file with:
 #   ssh-keygen -Y verify -f allowed_signers -I les-release -n les-release -s SHA256SUMS.sig < SHA256SUMS
 #
-# One line, added by the maintainer after generating the key (see
-# README-Install-Build-Run.md B7):
+# One line, added by the maintainer after generating the key:
 #   les-release namespaces="les-release" ssh-ed25519 <public key>
 #
 # No key is configured yet: releases are published without SHA256SUMS.sig.

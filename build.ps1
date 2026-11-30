@@ -50,6 +50,17 @@ if (-not $All -and -not $Release) {
     exit 0
 }
 
+# Release packages must be built by exactly the Go release go.mod pins: a
+# newer Go builds without complaint but gives different bytes and SBOM.
+if ($Release) {
+    $wantGo = 'go' + ((Select-String -Path go.mod -Pattern '^go (\S+)$').Matches[0].Groups[1].Value)
+    $haveGo = (go env GOVERSION)
+    if ($haveGo -ne $wantGo) {
+        Write-Error "build.ps1: -Release needs $wantGo (go.mod), but go is $haveGo"
+        exit 1
+    }
+}
+
 if (Test-Path dist) { Remove-Item -Recurse -Force dist }
 New-Item -ItemType Directory dist | Out-Null
 $targets = 'darwin/arm64', 'darwin/amd64', 'windows/amd64', 'windows/arm64', 'linux/amd64', 'linux/arm64'

@@ -1,4 +1,4 @@
-# --- Secrets: never commit (secure_dev_rules.md) ---
+# --- Secrets: never commit ---
 .env
 .env.*
 *.env
@@ -42,5 +42,8 @@ desktop.ini
 *.swp
 *~
 
-# --- Local Claude Code settings (may contain personal paths) ---
-.claude/settings.local.json
+# --- Maintainer-only files: kept locally, never in git or releases ---
+/.claude/
+/CLAUDE.md
+/secure_dev_rules.md
+/Local-Security-Self-Scan-Tool/
