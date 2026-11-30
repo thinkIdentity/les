@@ -106,7 +106,7 @@ R = Responsible · A = Accountable · C = Consulted · I = Informed
 |------|---------|-------------|------|
 | Apple Developer Program | Developer ID signing and notarization | ~USD 99 / year | Organisation enrolment needs a D-U-N-S number |
 | Windows code signing (Azure Artifact/Trusted Signing *or* OV/EV certificate) | Authenticode, SmartScreen reputation | ~USD 10/month (Azure) to ~USD 300–700/year (cert) | EV builds SmartScreen reputation fastest |
-| Linux signing | minisign or GPG key for SHA256SUMS | Free | Publish the public key in several places |
+| `SHA256SUMS` signing | SSH ed25519 release key (`ssh-keygen -Y sign`, decided 2026-11-30) | Free | Public key in `packaging/allowed_signers`; fingerprint in the README and release notes |
 | Test hardware | 1 Apple Silicon Mac, 1 Intel Mac (or a borrowed one), 1 Windows x64, 1 Windows ARM device | Existing or ~USD 3–4k | macOS VMs only run on Apple hardware |
 | VM matrix | Win 11 Home and Pro; Ubuntu LTS, Fedora, Debian; macOS current and previous versions | UTM / Hyper-V / VirtualBox (free) | Snapshots for before/after diffs (constraint C3) |
 | CI runners | macOS, Windows and Linux runners for E2E | GitHub-hosted (macOS minutes cost more) | Network-isolated E2E jobs |

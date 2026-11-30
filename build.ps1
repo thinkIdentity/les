@@ -8,6 +8,12 @@
 # Environment:
 #   LES_VERSION        override the version string (default: git tag, else 0.0.1-dev)
 #   SOURCE_DATE_EPOCH  time stamp inside packages (default: the last commit's time)
+#   LES_WIN_CERT_SHA1      Authenticode: thumbprint of the code-signing certificate in
+#                          Cert:\CurrentUser\My or LocalMachine\My (a hardware token or a
+#                          cloud key whose certificate is in the store). With -Release only;
+#                          empty means the .exe files stay unsigned (07 §4 B10, B10b)
+#   LES_WIN_TIMESTAMP_URL  RFC 3161 time-stamp server of your certificate authority
+#                          (required with LES_WIN_CERT_SHA1)
 param([switch]$All, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -59,6 +65,22 @@ foreach ($t in $targets) {
     }
     Write-Output "built $out ($([int]($size / 1KB)) KiB)"
 }
+# Authenticode-sign both Windows programs before they are hashed and zipped.
+# signtool comes with the Windows SDK; the newest installed x64 copy is used.
+if ($Release -and $env:LES_WIN_CERT_SHA1) {
+    if (-not $env:LES_WIN_TIMESTAMP_URL) { throw 'LES_WIN_TIMESTAMP_URL is required with LES_WIN_CERT_SHA1' }
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $signtool) { throw 'signtool.exe not found: install the Windows SDK signing tools' }
+    foreach ($exe in 'dist/les-windows-amd64.exe', 'dist/les-windows-arm64.exe') {
+        & $signtool.FullName sign /sha1 $env:LES_WIN_CERT_SHA1 /fd SHA256 /tr $env:LES_WIN_TIMESTAMP_URL /td SHA256 /d LES $exe
+        if ($LASTEXITCODE -ne 0) { throw "signing $exe failed" }
+        & $signtool.FullName verify /pa $exe
+        if ($LASTEXITCODE -ne 0) { throw "signature check of $exe failed" }
+        Write-Output "signed $exe"
+    }
+}
+
 # Same format as sha256sum: "<hash>  <file>", LF line endings.
 function Write-Sums([string]$dir) {
     $lines = Get-ChildItem $dir -Filter 'les-*' | Sort-Object Name | ForEach-Object {

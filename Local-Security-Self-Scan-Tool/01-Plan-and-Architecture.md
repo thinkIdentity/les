@@ -181,7 +181,7 @@ flowchart LR
     B --> C5[Canary test<br/>0 seeded secrets in output]
     C1 & C2 & C3 & C5 --> D[Reproducible build<br/>-trimpath, CGO_ENABLED=0]
     D --> E[SBOM CycloneDX + SHA256SUMS]
-    E --> F[Sign: Apple notarize / Authenticode / minisign or GPG for Linux]
+    E --> F[Sign: Apple notarize / Authenticode / SHA256SUMS with ssh-keygen]
     F --> G[Network-isolated E2E on 6 targets]
     G --> H[(GitHub Release<br/>user downloads manually)]
 ```
@@ -198,7 +198,7 @@ flowchart LR
 | Don't run install commands without approval | Install commands (Go toolchain, `x/sys`) are **listed for the maintainer to approve**, not run by an AI agent | The tool installs nothing (C3) |
 | No `curl \| bash`, gists or `npx` of unknown tools | Toolchain comes from the official go.dev download only, verified by checksum | SUP-12 flags `curl \| bash` in shell history |
 | Never read `~/.ssh`, `~/.aws`, browser profiles, `.env` | **The dev agent and test suites never touch real credential folders.** Tests use synthetic fixtures under `testdata/` and a fake `$HOME` | ⚠ **Deliberate exception that needs your sign-off:** with user consent at runtime, the tool *inspects* these paths. It reads **metadata and structure only** (whether a file exists, its permissions, profile count, whether a key has a passphrase, token type prefix) and never outputs values. It never opens browser cookie, login or history databases; it reads only extension `manifest.json` files |
-| No keys in code or logs | No secrets are needed to build, and test fixtures are generated at test time (07 P7), so there is no repo secret-scan gate in CI (decided 2026-11-22). Before any release or before the repo goes public, LES's own secrets engine is run over the source tree (see "Pre-publish check"). Signing keys come from CI secret env vars: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `WIN_SIGN_*`, `MINISIGN_KEY` | Values are never logged or rendered (C6) |
+| No keys in code or logs | No secrets are needed to build, and test fixtures are generated at test time (07 P7), so there is no repo secret-scan gate in CI (decided 2026-11-22). Before any release or before the repo goes public, LES's own secrets engine is run over the source tree (see "Pre-publish check"). Signing keys come only from the GitHub `release` environment or the maintainer's machine (`MACOS_SIGN_*`, `NOTARY_*`, `WIN_CERT_SHA1`, `RELEASE_SSH_KEY`; README-Install-Build-Run B7) | Values are never logged or rendered (C6) |
 | `.env` in `.gitignore` before first commit | `.gitignore` is created in commit #1 | GIT-04 / SEC-10 check this in user repos |
 | Work only inside the project folder | Builds and tests use a temporary `$HOME` | Scan scope defaults to the user's home folder, with `--exclude` available |
 | Ask before deleting, sudo or opening ports | — | The tool never deletes, never elevates itself, and **opens no ports** (no localhost web server for the dashboard) |

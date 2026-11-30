@@ -234,7 +234,9 @@ Each increment lists:
 
 **Delivery (2026-11-30):** B10 is split in two PRs.
 - **B10a:** `build.sh --release`, `internal/tools/pack` (reproducible `.tar.gz` / `.zip`), `internal/tools/sbom`, `packaging/macos/package.sh` (universal binary, `.dmg`, `.pkg` with id `com.github.thinkidentity.les`), `packaging/README.txt`, the Windows double-click Enter, `TestReproducible`, and the CI jobs `reproducible` and `packages`.
-- **B10b:** codesign, notarize and staple, plus Authenticode, run only when the certificates are configured; the scripted signature checks; the `SHA256SUMS` signature; a tag-triggered release workflow; release notes and the user install guide.
+- **B10b:** codesign, notarize and staple, plus Authenticode, run only when configured (`packaging/macos/package.sh`, `build.ps1`); the scripted checks `packaging/verify.sh` and `verify.ps1`; `SHA256SUMS.sig` with `ssh-keygen -Y sign` (decided 2026-11-30, replacing minisign); `.github/workflows/release.yml`, where a tag gives a **draft** release (decided 2026-11-30) and the maintainer publishes; `packaging/release-notes.sh`; install guide B7.
+- **Deviation from the test contract:** `spctl -a -t exec` accepts only app bundles, so it can't assess a command-line program. `codesign --verify --strict` plus a Developer ID and hardened-runtime check cover `les`, and `spctl` checks the `.dmg` (`-t open`) and the `.pkg` (`-t install`).
+- **Still open:** Windows signing in CI waits for the certificate provider. New code-signing keys must live on hardware or in a cloud HSM, so the provider's setup step goes into `release.yml` when the certificate is bought.
 
 Byte-for-byte reproducible: the six binaries, the `.tar.gz` and `.zip` packages, and the SBOM. Not byte-for-byte: `.dmg` and `.pkg`, which embed creation data. The universal binary inside them is `lipo` of two reproducible binaries.
 
