@@ -1,0 +1,275 @@
+# Release (07 §4 B10). A pushed tag v<semver> builds every package and
+# attaches it to a DRAFT GitHub Release. The maintainer reviews the draft and
+# publishes it by hand; this workflow never publishes.
+#
+#   draft    check the tag, create the draft release (or reuse it on a re-run)
+#   macos    ./build.sh --release; signs, notarises and staples the .dmg and
+#            .pkg when the Apple secrets exist; uploads .dmg, .pkg, .tar.gz
+#   windows  .\build.ps1 -Release; Authenticode when a certificate is set up;
+#            verify.ps1; uploads the .zip files
+#   finish   downloads the uploaded packages, takes the programs out of them,
+#            writes the SBOM from those programs, SHA256SUMS, signs it with
+#            the release SSH key when that secret exists, runs verify.sh and
+#            writes the release notes
+#
+# Signing is optional at every step (no certificates yet, 2026-11-30): without
+# them the draft holds unsigned packages and the notes say so. Secrets and
+# variables live in the "release" environment (Settings > Environments); give it
+# a required reviewer so no secret is used without approval:
+#   secrets   MACOS_SIGN_P12_BASE64, MACOS_SIGN_P12_PASSWORD (Developer ID
+#             Application + Installer, exported together as one .p12)
+#             NOTARY_KEY_P8_BASE64, NOTARY_KEY_ID, NOTARY_ISSUER_ID (App Store
+#             Connect API key)
+#             RELEASE_SSH_KEY (the release signing key; its public half must be
+#             in packaging/allowed_signers)
+#   variables MACOS_SIGN_ID, MACOS_INSTALLER_ID (certificate names),
+#             WIN_CERT_SHA1, WIN_TIMESTAMP_URL (Authenticode)
+# Actions are the ones pinned in ci.yml (approved 2026-11-22).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+  GOFLAGS: -mod=readonly
+  CGO_ENABLED: "0"
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the draft release
+    steps:
+      - name: check the tag and create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::tag $TAG is not v<major>.<minor>.<patch>[-<pre-release>]"; exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $TAG exists; re-run uploads replace its files"
+            exit 0
+          fi
+          pre=(); [[ "$TAG" == *-* ]] && pre=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag "${pre[@]}" \
+            --title "LES ${TAG#v}" --notes "Building: packages are being attached."
+
+  macos:
+    needs: draft
+    runs-on: macos-latest
+    timeout-minutes: 60 # notarisation can take a while
+    environment: release
+    permissions:
+      contents: write # upload release files
+    outputs:
+      signed: ${{ steps.build.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: import the Developer ID certificates into a temporary keychain
+        env:
+          P12: ${{ secrets.MACOS_SIGN_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SIGN_ID: ${{ vars.MACOS_SIGN_ID }}
+          INSTALLER_ID: ${{ vars.MACOS_INSTALLER_ID }}
+        run: |
+          if [ -z "$P12" ]; then echo "no Apple certificates: the macOS packages stay unsigned"; exit 0; fi
+          kc="$RUNNER_TEMP/les-sign.keychain-db"
+          kcpw="$(openssl rand -hex 24)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          (umask 077; printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/sign.p12")
+          security import "$RUNNER_TEMP/sign.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/pkgbuild
+          rm -f "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          {
+            echo "LES_MACOS_SIGN_ID=$SIGN_ID"
+            echo "LES_MACOS_INSTALLER_ID=$INSTALLER_ID"
+          } >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_KEY" ]; then
+            (umask 077; printf '%s' "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8")
+            {
+              echo "LES_NOTARY_KEY=$RUNNER_TEMP/notary.p8"
+              echo "LES_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+              echo "LES_NOTARY_ISSUER=$NOTARY_ISSUER_ID"
+            } >> "$GITHUB_ENV"
+          fi
+      - name: build the release packages
+        id: build
+        run: |
+          export LES_VERSION="${GITHUB_REF_NAME#v}"
+          ./build.sh --release
+          if [ -n "${LES_NOTARY_KEY:-}" ]; then echo "signed=signed" >> "$GITHUB_OUTPUT"; else echo "signed=unsigned" >> "$GITHUB_OUTPUT"; fi
+      - name: upload .dmg, .pkg and .tar.gz to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist/release
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
+            les-*-macos.dmg les-*-macos.pkg les-*-linux-*.tar.gz
+      - name: remove the keychain and keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/les-sign.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+  windows:
+    needs: draft
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write # upload release files
+    outputs:
+      signed: ${{ steps.build.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Code-signing keys now live on hardware or in a provider's cloud HSM.
+      # When the certificate is bought, its provider's setup step (which puts
+      # the certificate into Cert:\CurrentUser\My) goes here, and the
+      # WIN_CERT_SHA1 and WIN_TIMESTAMP_URL variables switch signing on.
+      - name: build the release packages
+        id: build
+        shell: pwsh
+        env:
+          LES_WIN_CERT_SHA1: ${{ vars.WIN_CERT_SHA1 }}
+          LES_WIN_TIMESTAMP_URL: ${{ vars.WIN_TIMESTAMP_URL }}
+        run: |
+          $env:LES_VERSION = $env:GITHUB_REF_NAME -replace '^v', ''
+          .\build.ps1 -Release
+          if ($env:LES_WIN_CERT_SHA1) {
+            "signed=signed" >> $env:GITHUB_OUTPUT
+            .\packaging\verify.ps1 dist/release -RequireSigned
+          } else {
+            "signed=unsigned" >> $env:GITHUB_OUTPUT
+            .\packaging\verify.ps1 dist/release
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: upload the .zip files to the draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zips = Get-ChildItem dist/release -Filter 'les-*-windows-*.zip' | ForEach-Object { $_.FullName }
+          gh release upload $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --clobber @zips
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  finish:
+    needs: [macos, windows]
+    runs-on: macos-latest # opens the .dmg and .pkg
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write # upload release files, write the notes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: download the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rel="$RUNNER_TEMP/release"
+          mkdir -p "$rel"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$rel" \
+            --pattern '*.dmg' --pattern '*.pkg' --pattern '*.tar.gz' --pattern '*.zip'
+          ls -l "$rel"
+          test "$(ls "$rel" | wc -l | tr -d ' ')" = 6
+      - name: SBOM from the programs inside the packages
+        run: |
+          v="${GITHUB_REF_NAME#v}" rel="$RUNNER_TEMP/release" bins="$RUNNER_TEMP/bins"
+          mkdir -p "$bins"
+          for arch in amd64 arm64; do
+            tar -xzf "$rel/les-$v-linux-$arch.tar.gz" -C "$RUNNER_TEMP"
+            cp "$RUNNER_TEMP/les-$v-linux-$arch/les" "$bins/les-linux-$arch"
+            unzip -q -o "$rel/les-$v-windows-$arch.zip" -d "$RUNNER_TEMP"
+            cp "$RUNNER_TEMP/les-$v-windows-$arch/les.exe" "$bins/les-windows-$arch.exe"
+          done
+          mnt="$RUNNER_TEMP/dmg"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$rel/les-$v-macos.dmg"
+          cp "$mnt/les" "$bins/les-darwin-universal"
+          hdiutil detach -quiet "$mnt"
+          go run ./internal/tools/sbom -version "$v" -epoch "$(git log -1 --format=%ct)" \
+            -o "$rel/les-$v.cdx.json" "$bins"/les-*
+      - name: SHA256SUMS, and its signature when the release key is set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SSH_KEY: ${{ secrets.RELEASE_SSH_KEY }}
+        run: |
+          rel="$RUNNER_TEMP/release"
+          (cd "$rel" && shasum -a 256 les-* > SHA256SUMS && cat SHA256SUMS)
+          if [ -z "$RELEASE_SSH_KEY" ]; then
+            # A signature made locally (packaging/sign-sums.sh) and uploaded
+            # before this re-run is kept; verify.sh checks it against the
+            # SHA256SUMS just written, so a stale one fails the run.
+            if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir "$rel" --pattern SHA256SUMS.sig 2>/dev/null; then
+              echo "kept the uploaded SHA256SUMS.sig"
+            else
+              echo "no RELEASE_SSH_KEY: SHA256SUMS stays unsigned (sign locally with packaging/sign-sums.sh, upload, re-run this job)"
+            fi
+            exit 0
+          fi
+          if ! grep -q '^[^#[:space:]]' packaging/allowed_signers; then
+            echo "::error::RELEASE_SSH_KEY is set but packaging/allowed_signers has no public key"; exit 1
+          fi
+          key="$RUNNER_TEMP/release-key"
+          (umask 077; printf '%s\n' "$RELEASE_SSH_KEY" > "$key")
+          bash packaging/sign-sums.sh "$rel" "$key"
+          rm -f "$key"
+      - name: verify everything
+        env:
+          MACOS_SIGNED: ${{ needs.macos.outputs.signed }}
+          WINDOWS_SIGNED: ${{ needs.windows.outputs.signed }}
+        run: |
+          rel="$RUNNER_TEMP/release"
+          if [ "$MACOS_SIGNED" = signed ] && [ "$WINDOWS_SIGNED" = signed ] && [ -f "$rel/SHA256SUMS.sig" ]; then
+            bash packaging/verify.sh "$rel" --require-signed
+          else
+            bash packaging/verify.sh "$rel"
+          fi
+      - name: upload SBOM and checksums, write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MACOS_SIGNED: ${{ needs.macos.outputs.signed }}
+          WINDOWS_SIGNED: ${{ needs.windows.outputs.signed }}
+        run: |
+          rel="$RUNNER_TEMP/release"
+          sums=unsigned; [ -f "$rel/SHA256SUMS.sig" ] && sums=signed
+          files=("$rel"/les-*.cdx.json "$rel/SHA256SUMS")
+          [ "$sums" = signed ] && files+=("$rel/SHA256SUMS.sig")
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+          bash packaging/release-notes.sh "$GITHUB_REF_NAME" "$MACOS_SIGNED" "$WINDOWS_SIGNED" "$sums" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Draft ready: review it on the Releases page, then publish."

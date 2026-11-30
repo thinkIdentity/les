@@ -8,7 +8,43 @@ All notable changes to LES are recorded here. The format follows
 ## [Unreleased]
 
 B10 (v1.0.0) is delivered in two PRs: B10a packages and reproducible build, and B10b
-signing hooks, verification scripts, the release workflow and release notes.
+signing hooks, verification scripts, the release workflow and release notes. v1.0.0 is
+tagged after the beta (07 B10 exit gate).
+
+### Added (B10b: signing, verification, release workflow)
+- **Signing hooks** that run only when configured, so builds without certificates stay
+  unsigned and still pass:
+  - `packaging/macos/package.sh`: `codesign` with the hardened runtime and a secure time
+    stamp on the universal binary and the `.dmg` (`LES_MACOS_SIGN_ID`); `pkgbuild --sign`
+    (`LES_MACOS_INSTALLER_ID`); `notarytool submit --wait`, which must return Accepted,
+    then `stapler staple` (`LES_NOTARY_PROFILE`, or an App Store Connect API key);
+  - `build.ps1 -Release`: Authenticode with `signtool` before zipping (`LES_WIN_CERT_SHA1`,
+    `LES_WIN_TIMESTAMP_URL`), checked with `signtool verify /pa`.
+- **`SHA256SUMS.sig`** made with `ssh-keygen -Y sign` (decided 2026-11-30, instead of
+  minisign: OpenSSH is built into every target OS, so nothing needs installing). The
+  signature namespace `les-release` means it can't be reused as a git or login signature.
+  The public key goes in `packaging/allowed_signers`, which has no key yet
+  (`packaging/sign-sums.sh`, `TestSignAndVerifySums`, `TestAllowedSignersFormat`).
+- **`packaging/verify.sh`** and **`packaging/verify.ps1`**: the scripted checks of the
+  07 B10 test contract. They cover checksums, the `SHA256SUMS` signature, codesign,
+  Developer ID with the hardened runtime, `spctl`, `stapler`, `pkgutil`, the same program
+  in the `.dmg` and the `.pkg`, the `.pkg` payload, archive contents, and Authenticode
+  (signed and time-stamped). Unsigned is a warning, or a failure with `--require-signed`;
+  an invalid signature always fails (`TestVerifyFindsBadReleases`).
+- **`.github/workflows/release.yml`**: a `v*` tag builds on macOS and Windows and attaches
+  every package to a **draft** GitHub Release. It then writes the SBOM from the programs
+  inside the uploaded packages, writes and optionally signs `SHA256SUMS`, runs
+  `verify.sh` and writes the notes. It never publishes. Secrets are read only in the
+  `release` environment; `contents: write` is granted per job.
+- **`packaging/release-notes.sh`**: release notes with downloads, how to verify, the
+  CHANGELOG section for the version, and the Gatekeeper and SmartScreen steps while
+  packages are unsigned (`TestReleaseNotes`).
+- The CI `packages` job also runs `verify.sh` and `verify.ps1`.
+
+### Changed (B10b)
+- Install guide A2–A3 and B7, `packaging/README.txt`, and plans 01, 05 and 08: minisign is
+  replaced by `ssh-keygen`. B7 gains the signing variables, the one-time key setup and
+  the publishing steps.
 
 ### Added (B10a: packages and reproducible build)
 - **`./build.sh --release`** (and `.\build.ps1 -Release`, without the macOS packages):
