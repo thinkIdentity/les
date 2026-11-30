@@ -35,7 +35,7 @@ sends nothing over the network.
 | v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser; non-admin coverage 93% (macOS) / 92% (Ubuntu) on CI | ✅ |
 | v0.8.1 | B8 Windows checks | Registry (stdlib, scoped), OS baseline, persistence, local network, browser; non-admin coverage 96% on the Windows CI runner (v0.8.0 = B8a only) | ✅ |
 | **v0.9.0-rc.1** | **B9 Hardening** | **Read-rate cap, Windows inventory overlapped with the walk; E2E with the network cut off and file-system diff on all three OSes; second consent for admin-only checks; old-build warning** | ✅ |
-| v1.0.0 | B10 Release | Packages (.dmg, .pkg, .zip, .tar.gz), reproducible build, SBOM, signing | Next |
+| v1.0.0 | B10 Release | Packages (.dmg, .pkg, .zip, .tar.gz), reproducible build, SBOM and Windows double-click are done (B10a); signing hooks, release workflow and release notes are next (B10b) | In progress |
 
 ## Get LES
 
@@ -60,8 +60,9 @@ release notes will give the one-time steps to allow them (always check the
 file against `SHA256SUMS` first). Once an Apple Developer ID and a Windows
 code-signing certificate are available, the same packages are signed,
 notarised and stapled, so they open offline without warnings. Until v1.0.0,
-the unsigned files that `./build.sh --all` writes to `dist/` can be shared
-inside the team, with the same warnings.
+the unsigned packages that `./build.sh --release` writes to `dist/release/`
+(with an SBOM and `SHA256SUMS`) can be shared inside the team, with the same
+warnings. The `.dmg` and `.pkg` are built on a Mac only.
 
 **2. Build from source** (needs Go 1.26, nothing else):
 

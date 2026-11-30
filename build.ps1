@@ -2,10 +2,13 @@
 #
 #   .\build.ps1          build for this machine          -> bin\les.exe
 #   .\build.ps1 -All     cross-compile 6 release targets -> dist\ + dist\SHA256SUMS
+#   .\build.ps1 -Release -All, then .zip, .tar.gz, SBOM and SHA256SUMS -> dist\release\
+#                        (the macOS .dmg and .pkg need a Mac: ./build.sh --release)
 #
 # Environment:
-#   LES_VERSION   override the version string (default: git tag, else 0.0.1-dev)
-param([switch]$All)
+#   LES_VERSION        override the version string (default: git tag, else 0.0.1-dev)
+#   SOURCE_DATE_EPOCH  time stamp inside packages (default: the last commit's time)
+param([switch]$All, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -34,7 +37,7 @@ function Build-Les([string]$goos, [string]$goarch, [string]$out) {
     Remove-Item Env:GOOS, Env:GOARCH
 }
 
-if (-not $All) {
+if (-not $All -and -not $Release) {
     $out = "bin/les$(go env GOEXE)"
     Build-Les (go env GOOS) (go env GOARCH) $out
     Write-Output "built $out ($version)"
@@ -57,8 +60,41 @@ foreach ($t in $targets) {
     Write-Output "built $out ($([int]($size / 1KB)) KiB)"
 }
 # Same format as sha256sum: "<hash>  <file>", LF line endings.
-$lines = Get-ChildItem dist -Filter 'les-*' | Sort-Object Name | ForEach-Object {
-    "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+function Write-Sums([string]$dir) {
+    $lines = Get-ChildItem $dir -Filter 'les-*' | Sort-Object Name | ForEach-Object {
+        "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+    }
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot "$dir/SHA256SUMS"), (($lines -join "`n") + "`n"))
+    Write-Output "wrote $dir/SHA256SUMS ($version)"
 }
-[IO.File]::WriteAllText("$PSScriptRoot/dist/SHA256SUMS", (($lines -join "`n") + "`n"))
-Write-Output "wrote dist/SHA256SUMS ($version)"
+Write-Sums 'dist'
+if (-not $Release) { exit 0 }
+
+if (-not $env:SOURCE_DATE_EPOCH) {
+    $env:SOURCE_DATE_EPOCH = (git log -1 --format=%ct 2>$null)
+    if (-not $env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH = '315532800' }
+}
+$rel = 'dist/release'
+New-Item -ItemType Directory $rel | Out-Null
+go build -o dist/.pack.exe ./internal/tools/pack
+if ($LASTEXITCODE -ne 0) { throw 'building internal/tools/pack failed' }
+go build -o dist/.sbom.exe ./internal/tools/sbom
+if ($LASTEXITCODE -ne 0) { throw 'building internal/tools/sbom failed' }
+$docs = 'LICENSE=LICENSE', 'NOTICE=NOTICE', 'README.txt=packaging/README.txt'
+foreach ($arch in 'amd64', 'arm64') {
+    $name = "les-$version-linux-$arch"
+    & dist/.pack.exe -o "$rel/$name.tar.gz" -dir $name "les=dist/les-linux-$arch" @docs
+    if ($LASTEXITCODE -ne 0) { throw "packing $name failed" }
+    Write-Output "built $rel/$name.tar.gz"
+    $name = "les-$version-windows-$arch"
+    & dist/.pack.exe -o "$rel/$name.zip" -dir $name "les.exe=dist/les-windows-$arch.exe" @docs
+    if ($LASTEXITCODE -ne 0) { throw "packing $name failed" }
+    Write-Output "built $rel/$name.zip"
+}
+Write-Output 'skipped macOS .dmg and .pkg: they need macOS (./build.sh --release)'
+$bins = Get-ChildItem dist -Filter 'les-*' | Sort-Object Name | ForEach-Object { $_.FullName }
+& dist/.sbom.exe -version $version -o "$rel/les-$version.cdx.json" @bins
+if ($LASTEXITCODE -ne 0) { throw 'writing the SBOM failed' }
+Write-Output "wrote $rel/les-$version.cdx.json"
+Remove-Item dist/.pack.exe, dist/.sbom.exe
+Write-Sums $rel

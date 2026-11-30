@@ -54,6 +54,7 @@ var layers = map[string]int{
 
 	// Build and test tools: never linked into cmd/les (checked by TestNoNetworkPackages)
 	"internal/tools/sbom":      5,
+	"internal/tools/pack":      5, // reproducible .tar.gz / .zip release packages (B10)
 	"internal/tools/mkhome":    5,
 	"internal/tools/checktest": 5, // test harness for per-OS check fixtures; under tools/ so it is never linked into cmd/les
 }
