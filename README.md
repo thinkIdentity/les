@@ -18,8 +18,6 @@ sends nothing over the network.
 > values**), compromise signals and the attack-chain strip. It is proved to
 > work with the network cut off and to change no file but its report. The
 > signed release follows in v1.0.0.
-> Build plan:
-> [07-Solution-Design-Phased.md](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md).
 
 ## What works today
 
@@ -148,7 +146,7 @@ than 120 days old, the terminal and the report say so: get the latest release.
 
 ### The report
 
-One HTML file, laid out like the [mock UI](Local-Security-Self-Scan-Tool/mock-ui/index.html):
+One HTML file:
 exposure mirror, overall score and grade, the attack-chain strip, a card per
 category, the Top 10 fixes, every finding (filter by severity, category and
 result), a 19-question self-check that is never saved, and a coverage panel
@@ -276,8 +274,6 @@ go run ./internal/tools/mkhome -persona dev-messy -out /tmp/les-home   # or: cle
 ./bin/les --home /tmp/les-home --out /tmp/les-reports --yes --no-open --json
 ```
 
-Rules for anyone working on the code, human or AI:
-[secure_dev_rules.md](secure_dev_rules.md) and [CLAUDE.md](CLAUDE.md).
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ```
@@ -300,20 +296,16 @@ internal/secrets/     secret rules, streaming matcher, fingerprints, evidence bu
 internal/tools/mkhome generated fake homes for demos (never shipped)
 internal/testutil/    test spies and fakes (never shipped)
 internal/gates/       security gate tests (never shipped)
-Local-Security-Self-Scan-Tool/   plan, design and review documents
+packaging/            release packaging, signing and verify scripts
+docs/                 install, verify, run and build guide
 ```
 
 ## Documentation
 
 | Document | Contents |
 |----------|----------|
-| [Plan overview](Local-Security-Self-Scan-Tool/README.md) | Goals, answers, document index |
-| [Build plan](Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md) | Increments B0–B10, tests and exit gates |
-| [Install, build and run](Local-Security-Self-Scan-Tool/README-Install-Build-Run.md) | Full user and developer guide |
-| [Architecture](Local-Security-Self-Scan-Tool/README-Architecture.md) | How LES works internally |
-| [Components](Local-Security-Self-Scan-Tool/08-Components.md) | Every package, OS tool and build tool |
-| [Scan catalogue](Local-Security-Self-Scan-Tool/02-Scan-Catalogue.md) | Every check |
-| [Design review](Local-Security-Self-Scan-Tool/09-Review-Consistency-and-Detection.md) | Open design items per increment |
+| [Install, verify, run and build](docs/INSTALL.md) | Full user and developer guide |
+| [CHANGELOG.md](CHANGELOG.md) | Changes per version |
 
 ## License
 

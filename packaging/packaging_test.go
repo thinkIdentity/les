@@ -33,7 +33,7 @@ func needBash(t *testing.T, tools ...string) {
 }
 
 // script runs a packaging script with HOME set to a temporary folder, so no
-// tool can read the real home (CLAUDE.md §1).
+// tool can read the real home (project rule).
 func script(t *testing.T, env []string, name string, args ...string) (string, error) {
 	t.Helper()
 	abs, err := filepath.Abs(name)

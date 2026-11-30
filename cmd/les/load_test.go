@@ -83,7 +83,7 @@ func measure(t testing.TB, root string, fast bool) (elapsed time.Duration, peak 
 		}
 	}()
 	// Only categories that read nothing outside the generated home folder:
-	// a developer's `go test` must not scan their machine (CLAUDE.md §1).
+	// a developer's `go test` must not scan their machine (project rule).
 	domains := []model.Domain{model.Secrets, model.AIAgents, model.Git}
 	start := time.Now()
 	e, err := newEnv(context.Background(), scope.Plan{Fast: fast, Root: root, Domains: domains, Budget: 30 * time.Minute}, nil)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build LES. A thin wrapper around `go build` (README-Install-Build-Run.md B4).
+# Build LES. A thin wrapper around `go build` (docs/INSTALL.md B3).
 #
 #   ./build.sh            build for this machine          -> bin/les
 #   ./build.sh --all      cross-compile 6 release targets -> dist/ + dist/SHA256SUMS
@@ -59,6 +59,14 @@ build_all() {
 }
 
 release() {
+  # Release packages must be built by exactly the Go release go.mod pins: a
+  # newer Go builds without complaint but gives different bytes and SBOM.
+  want="go$(awk '$1 == "go" { print $2 }' go.mod)"
+  have="$(go env GOVERSION)"
+  if [[ "$have" != "$want" ]]; then
+    echo "build.sh: --release needs $want (go.mod), but go is $have" >&2
+    exit 1
+  fi
   build_all
   if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
     SOURCE_DATE_EPOCH="$(git log -1 --format=%ct 2>/dev/null || echo 315532800)"

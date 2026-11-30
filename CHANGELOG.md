@@ -2,14 +2,32 @@
 
 All notable changes to LES are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/). Each increment in
-`Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md` ends with a tag.
+[Semantic Versioning](https://semver.org/). Each build increment (B0 to B10) ends with a
+tag.
 
 ## [Unreleased]
 
 B10 (v1.0.0) is delivered in two PRs: B10a packages and reproducible build, and B10b
 signing hooks, verification scripts, the release workflow and release notes. v1.0.0 is
 tagged after the beta (07 B10 exit gate).
+
+### Changed (after v1.0.0-beta.1)
+- **Maintainer-only files are no longer in the repository**: the planning and design
+  documents, the working rules and the AI-assistant settings are kept locally only
+  (ignored in `.gitignore`, checked by `TestGitignoreHasEnv`). History was rewritten to
+  remove them from every earlier commit and tag. The user and developer guide is now
+  [docs/INSTALL.md](docs/INSTALL.md). Section references such as "07 §4" in code comments
+  and in this changelog point to those internal documents.
+
+### Fixed (after v1.0.0-beta.1)
+- **CI and releases built with Go 1.26.0 instead of 1.26.11.** `actions/setup-go` takes
+  the version from go.mod's `go` line and ignores the `toolchain` line, and
+  `GOTOOLCHAIN=local` stops Go from switching, so every workflow (tests, govulncheck,
+  fuzzing, the v1.0.0-beta.1 draft) ran on 1.26.0. Found by rebuilding the beta from the
+  tag: the packages differed only in the Go version. go.mod now reads `go 1.26.11` with no
+  `toolchain` line; `TestGoModPinned` fails unless the tests run on exactly that release,
+  and `build.sh --release` / `build.ps1 -Release` refuse any other Go. Building from
+  source now needs Go 1.26.11 or later.
 
 ### Added (B10b: signing, verification, release workflow)
 - **Signing hooks** that run only when configured, so builds without certificates stay
@@ -742,4 +760,3 @@ B4 was delivered in two PRs: B4a (file walker) and B4b (parsers).
 - `build.sh` / `build.ps1`: local build and 6-target cross-compile with `SHA256SUMS`.
 - GitHub Actions CI with SHA-pinned `actions/checkout` v7.0.1 and `actions/setup-go` v7.0.0.
 - Apache-2.0 `LICENSE`, `NOTICE`, `.gitignore` (secret patterns), `.gitattributes` (LF everywhere).
-- `CLAUDE.md` and `.claude/settings.json`: guard-rails for AI-assisted development.

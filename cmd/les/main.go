@@ -1,11 +1,9 @@
 // Command les is the Local Exposure Scanner: an offline, consent-first,
 // read-only security self-scan for a developer laptop.
 //
-// Increment B3 (v0.3.0): after consent, LES lowers its own priority, detects
-// host facts, runs the registered checks, scores them and writes a
-// self-contained HTML report (plus optional JSON). The file walker and most
-// checks arrive in later increments; see
-// Local-Security-Self-Scan-Tool/07-Solution-Design-Phased.md.
+// After consent, LES lowers its own priority, detects host facts, runs the
+// registered checks, scores them and writes a self-contained HTML report
+// (plus optional JSON). Nothing is read before consent.
 package main
 
 import (
