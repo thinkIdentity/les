@@ -91,8 +91,19 @@ func main() {
 		built:  readBuildInfo().time,
 		newEnv: newEnv,
 	})
-	stop()
+	stop() // from here a second Ctrl-C closes LES at once
+	if platform.OwnsConsole() {
+		holdWindow(os.Stdin, os.Stderr)
+	}
 	os.Exit(code)
+}
+
+// holdWindow keeps a console window open that Windows would otherwise close
+// the moment LES exits, so the summary and report path stay readable. Only
+// for les.exe started from Explorer (platform.OwnsConsole, 07 §4 B10).
+func holdWindow(in io.Reader, out io.Writer) {
+	fmt.Fprint(out, "\nPress Enter to close this window.")
+	_, _ = bufio.NewReader(in).ReadString('\n') // EOF or an error also closes
 }
 
 func isTerminal(f *os.File) bool {

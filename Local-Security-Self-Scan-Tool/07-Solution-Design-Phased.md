@@ -232,6 +232,12 @@ Each increment lists:
 | **Git** | `release/1.0` → tag `v1.0.0` (signed tag) |
 | **Exit gate** | Beta FP ≤ 10%; 0 crashes; no AV detections on Defender or XProtect; for any release beyond the internal team: signed, notarised and stapled packages |
 
+**Delivery (2026-11-30):** B10 is split in two PRs.
+- **B10a:** `build.sh --release`, `internal/tools/pack` (reproducible `.tar.gz` / `.zip`), `internal/tools/sbom`, `packaging/macos/package.sh` (universal binary, `.dmg`, `.pkg` with id `com.github.thinkidentity.les`), `packaging/README.txt`, the Windows double-click Enter, `TestReproducible`, and the CI jobs `reproducible` and `packages`.
+- **B10b:** codesign, notarize and staple, plus Authenticode, run only when the certificates are configured; the scripted signature checks; the `SHA256SUMS` signature; a tag-triggered release workflow; release notes and the user install guide.
+
+Byte-for-byte reproducible: the six binaries, the `.tar.gz` and `.zip` packages, and the SBOM. Not byte-for-byte: `.dmg` and `.pkg`, which embed creation data. The universal binary inside them is `lipo` of two reproducible binaries.
+
 ---
 
 ## 5. Test strategy

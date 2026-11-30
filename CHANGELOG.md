@@ -7,6 +7,47 @@ All notable changes to LES are recorded here. The format follows
 
 ## [Unreleased]
 
+B10 (v1.0.0) is delivered in two PRs: B10a packages and reproducible build, and B10b
+signing hooks, verification scripts, the release workflow and release notes.
+
+### Added (B10a: packages and reproducible build)
+- **`./build.sh --release`** (and `.\build.ps1 -Release`, without the macOS packages):
+  builds the six binaries, then writes to `dist/release/`:
+  - `les-<version>-linux-<arch>.tar.gz` and `les-<version>-windows-<arch>.zip`, each
+    holding the program, `LICENSE`, `NOTICE` and `README.txt`;
+  - on macOS, a universal binary (`lipo`), `les-<version>-macos.dmg` (no admin password)
+    and `les-<version>-macos.pkg` (installs `/usr/local/bin/les`, package id
+    `com.github.thinkidentity.les`);
+  - `les-<version>.cdx.json`, a CycloneDX 1.6 SBOM;
+  - `SHA256SUMS` of all of the above.
+  Packages are unsigned until the certificates exist (B10b adds the signing hooks).
+- **`internal/tools/pack`:** a stdlib-only packer that writes `.tar.gz` and `.zip`
+  byte-for-byte reproducibly. Entries are sorted, every time stamp is `SOURCE_DATE_EPOCH`
+  (default: the last commit's time), owners are 0, and modes are 0755 for the program and
+  0644 for the rest. The system `tar` and `zip` differ per OS and stamp the current time.
+- **`internal/tools/sbom`:** a stdlib-only CycloneDX 1.6 generator. It reads the Go build
+  information embedded in each binary, including each slice of the universal binary. It
+  lists LES, the Go standard library, any module dependency (none today), and every file
+  with its SHA-256 and build settings. Its serial number is a name-based UUID of the
+  content, so the same binaries always give the same SBOM.
+- **`TestReproducible`** (`cmd/les`): the source is copied to two paths and built with two
+  empty caches; the binaries must be identical. It builds this OS plus Windows by default,
+  and all six targets with `LES_REPRO=1`. A mutation check confirmed that dropping
+  `-trimpath` makes it fail.
+- **Windows double-click:** when `les.exe` is the only process on its console (started
+  from Explorer), it ends with "Press Enter to close this window.", so the summary stays
+  readable (`platform.OwnsConsole`, `TestHoldWindow`).
+- **CI:** a `reproducible` job (six targets, then the release packages built a second time
+  from another path with an empty cache, comparing `SHA256SUMS`) and a `packages` job
+  (macOS: universal binary, `.pkg` payload, `.dmg` contents and `--version`; Windows:
+  `build.ps1 -Release`, then `les.exe --version` from the `.zip`).
+- `packaging/README.txt`: the short user guide inside every package. It covers checking
+  the download, running LES, the one-time steps for unsigned builds, and removal.
+
+### Fixed (B10a)
+- A macOS build of `les` had been committed at the repository root in B8a. It is now in
+  `.gitignore` as `/les`, and is removed from the repository with this change.
+
 B9 (v0.9.0-rc.1) is delivered in three PRs: B9a performance and load, B9b isolation
 proofs, and B9c user experience.
 
