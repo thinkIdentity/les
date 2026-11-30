@@ -15,7 +15,7 @@ flowchart TB
     end
     subgraph DEV["Build / test / release only"]
         TC["Go toolchain · git"]
-        SIGN["codesign · notarytool · lipo · signtool · minisign"]
+        SIGN["codesign · notarytool · lipo · signtool · ssh-keygen -Y"]
         CI["CI runners (macOS / Windows / Linux)"]
         TT["test-only: C19 testutil · C20 gates"]
     end
@@ -179,7 +179,7 @@ All are called by **absolute path** with fixed arguments, a 10 s timeout and rea
 | `govulncheck` (`golang.org/x/vuln`) | Known-vulnerability scan of the Go toolchain and `x/sys` in CI | Go team module, pinned | Pending (CI only) |
 | Xcode CLT: `codesign`, `notarytool`, `lipo`, `plutil` | macOS signing, notarization, universal binary | Apple | Pending (release only) |
 | Windows SDK `signtool` (or Azure Trusted/Artifact Signing) | Authenticode | Microsoft | Pending (release only) |
-| `minisign` | Signs `SHA256SUMS` for Linux users | Official project release, verified | Pending (release only) |
+| `ssh-keygen -Y sign` (OpenSSH, built in) | Signs `SHA256SUMS` for every OS (decided 2026-11-30, instead of minisign: nothing to install for maintainer or users) | Part of the OS | In use (B10b) |
 | `internal/tools/sbom` | CycloneDX SBOM from `debug.ReadBuildInfo` | In-house (stdlib) | ✔ no approval needed |
 | CI: GitHub Actions (macOS, Windows, Linux runners) | Matrix build and test | GitHub-hosted | Pending (decide on repo hosting) |
 | Headless browser (optional) | Extra report check with the network off | Distro/vendor package on CI only | Optional |

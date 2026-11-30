@@ -18,7 +18,7 @@
 ```mermaid
 flowchart LR
     D[Download from the official<br/>release page] --> V1[Verify SHA-256<br/>against SHA256SUMS]
-    V1 --> V2[Verify signature<br/>codesign / Authenticode / minisign]
+    V1 --> V2[Verify signatures<br/>SHA256SUMS.sig with ssh-keygen<br/>codesign / Authenticode]
     V2 --> R[Run: consent screen]
     V1 -- mismatch --> X[Stop. Delete the file.<br/>Do not run it]
     V2 -- invalid --> X
@@ -59,7 +59,12 @@ Get-AuthenticodeSignature .\les-<version>-windows-amd64\les.exe   # signed relea
 sha256sum -c SHA256SUMS --ignore-missing
 tar -xzf les-<version>-linux-amd64.tar.gz
 ```
-How `SHA256SUMS` itself is signed is decided in B10b. Until then, compare it with the copy on the release page, viewed over HTTPS.
+**`SHA256SUMS` signature (all OSes):** `SHA256SUMS` is signed with the LES release SSH key (decided 2026-11-30). Checking it needs only OpenSSH, which macOS, Linux and Windows 10+ already include. Take `allowed_signers` from the repository at the release tag (`packaging/allowed_signers`), not from the release page, so the key and the files come from two different places:
+```bash
+ssh-keygen -Y verify -f allowed_signers -I les-release -n les-release -s SHA256SUMS.sig < SHA256SUMS
+# expect: Good "les-release" signature for les-release with ED25519 key SHA256:...
+```
+On Windows, use `cmd /c "ssh-keygen -Y verify ... < SHA256SUMS"`, because a PowerShell pipe can change the bytes. A release without `SHA256SUMS.sig` was published before the key existed: compare `SHA256SUMS` with the copy on the release page, viewed over HTTPS.
 
 ### A4. Run
 
@@ -188,7 +193,35 @@ go test -cover ./... -coverprofile coverage.out && go tool cover -func coverage.
 ```
 `SOURCE_DATE_EPOCH` (default: the last commit's time) is the time stamp of every entry in the `.tar.gz` and `.zip`, so they, the binaries and the SBOM are identical on every rebuild of the same commit. `.dmg` and `.pkg` embed creation data and differ per build; the CI `packages` job opens both and runs the program inside.
 
-Signing (B10b) runs only when the certificates are configured. Secrets for signing come **only** from environment variables in CI or on the maintainer's machine: `APPLE_TEAM_ID`, `APPLE_ID`, `APPLE_APP_PASSWORD` (app-specific), `WIN_SIGN_PROFILE` (or certificate thumbprint), `MINISIGN_SECRET_KEY_FILE`. They are never written into scripts, logs or the repository.
+**Signing** runs only when it is configured, so every step below is optional and the build stays unsigned without it. Keys and passwords come only from environment variables, or from GitHub secrets in CI. They are never written into scripts, logs or the repository.
+
+| What | Local variable (`build.sh`, `build.ps1`) | GitHub, environment `release` |
+|------|---------------------------|-------------------------------|
+| macOS program and `.dmg` | `LES_MACOS_SIGN_ID` = "Developer ID Application: … (TEAMID)" from your keychain | secrets `MACOS_SIGN_P12_BASE64`, `MACOS_SIGN_P12_PASSWORD`; variable `MACOS_SIGN_ID` |
+| macOS `.pkg` | `LES_MACOS_INSTALLER_ID` = "Developer ID Installer: … (TEAMID)" | variable `MACOS_INSTALLER_ID` (same `.p12`) |
+| Notarisation and stapling | `LES_NOTARY_PROFILE` (made once with `xcrun notarytool store-credentials`) | secrets `NOTARY_KEY_P8_BASE64`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` (App Store Connect API key) |
+| Windows Authenticode | `LES_WIN_CERT_SHA1` (certificate in the Windows store), `LES_WIN_TIMESTAMP_URL` | variables `WIN_CERT_SHA1`, `WIN_TIMESTAMP_URL`, plus the certificate provider's setup step in `release.yml` |
+| `SHA256SUMS.sig` | `packaging/sign-sums.sh dist/release <key file>` | secret `RELEASE_SSH_KEY` (optional: you can sign locally instead) |
+
+`LES_MACOS_SIGN_ID=-` signs ad hoc. It is for testing the signing path locally only: there is no time stamp and no notarisation.
+
+**One-time setup of the release SSH key** (run it yourself; keep the key outside `~/.ssh` and outside the repository):
+```bash
+mkdir -p ~/les-release-key && chmod 700 ~/les-release-key
+ssh-keygen -t ed25519 -C "LES release signing" -f ~/les-release-key/les-release   # choose a passphrase
+printf 'les-release namespaces="les-release" %s\n' "$(cat ~/les-release-key/les-release.pub)" >> packaging/allowed_signers
+ssh-keygen -lf ~/les-release-key/les-release.pub    # publish this fingerprint in the README and release notes
+```
+Commit `packaging/allowed_signers`. `TestAllowedSignersFormat` checks the line. Back up the private key offline, because losing it means announcing a new key. Signing locally keeps the key off GitHub. Storing it as `RELEASE_SSH_KEY` lets CI sign, but then the key must have no passphrase.
+
+**Publishing a release** (`.github/workflows/release.yml`):
+1. In `CHANGELOG.md`, rename `[Unreleased]` to `[x.y.z] - <date>` and commit through a PR.
+2. `git tag -a vx.y.z -m "LES x.y.z" && git push origin vx.y.z`.
+3. The workflow builds on macOS and Windows and attaches the packages to a **draft** release. It then writes the SBOM from the programs inside the packages, writes `SHA256SUMS` (signed if `RELEASE_SSH_KEY` is set), runs `packaging/verify.sh` and writes the notes (`packaging/release-notes.sh`). Each job pauses for your approval if the `release` environment has a required reviewer.
+4. To sign locally: `gh release download vx.y.z --pattern SHA256SUMS`, then `packaging/sign-sums.sh . ~/les-release-key/les-release`, `gh release upload vx.y.z SHA256SUMS.sig`, then re-run the `finish` job. It keeps the uploaded signature only if it still verifies, and the notes then show the `ssh-keygen` check.
+5. Download the draft, run `packaging/verify.sh <folder>` (and `packaging\verify.ps1` on Windows), read the notes, then publish. The workflow never publishes.
+
+**Checks** (07 §4 B10): `verify.sh` runs `codesign --verify --strict` and checks for a Developer ID with the hardened runtime on `les`, `spctl -a -t open` and `stapler validate` on the `.dmg`, and `pkgutil --check-signature`, `spctl -a -t install` and `stapler validate` on the `.pkg`. It also checks that the `.dmg` and `.pkg` hold the same program. `verify.ps1` runs `Get-AuthenticodeSignature` (signed and time-stamped) and `signtool verify /pa`. The plan's `spctl -a -t exec` does not apply to a command-line program, because it only accepts app bundles, so `codesign` covers the program and `spctl` covers its packages.
 
 ### B8. Troubleshooting
 | Symptom | Cause | Fix |

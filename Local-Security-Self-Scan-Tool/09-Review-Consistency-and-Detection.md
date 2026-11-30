@@ -320,3 +320,11 @@ A9, A10, A13, Q5, gate `TestCatalogueMethodsAllowListed` (skeleton)
 - The Windows double-click Enter.
 - Not byte-reproducible: `.dmg` and `.pkg` (both formats embed creation data). The binary inside them is reproducible and is listed in the SBOM.
 - Found while building: `pkgbuild` turns extended attributes into `._` files that the installer would write into `/usr/local`. macOS app provenance (`com.apple.provenance`) can stop `xattr -c` from removing them, so `packaging/macos/package.sh` checks the payload and fails rather than ship such a package.
+
+**Applied in B10b (2026-11-30):**
+- Signing hooks (codesign, notarytool, stapler, pkgbuild --sign, signtool) run only when configured.
+- `SHA256SUMS.sig` uses `ssh-keygen -Y sign` with namespace `les-release` (decided: no new tool for anyone).
+- `verify.sh` and `verify.ps1` script the 07 B10 checks.
+- A tag-triggered **draft** release (decided). The SBOM is made from the programs inside the uploaded packages, so it describes what users download, signed `.exe` files included.
+- Found while writing it: piping text into a native program in PowerShell can add a newline, which would break the signature check. `verify.ps1` passes `SHA256SUMS` to `ssh-keygen` with `-RedirectStandardInput`, and the install guide uses `cmd /c` on Windows.
+- Open: Windows signing in CI depends on the certificate provider (hardware or cloud HSM keys).
