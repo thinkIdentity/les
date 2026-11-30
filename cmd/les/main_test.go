@@ -675,3 +675,17 @@ func TestRunStaleBuild(t *testing.T) {
 		}
 	}
 }
+
+// TestHoldWindow: the Explorer double-click prompt waits for one line and
+// also returns on end of input, so a closed stdin never hangs LES.
+func TestHoldWindow(t *testing.T) {
+	for name, in := range map[string]string{"enter": "\n", "eof": "", "typed text": "ok\nmore\n"} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			holdWindow(strings.NewReader(in), &out)
+			if got := out.String(); got != "\nPress Enter to close this window." {
+				t.Errorf("printed %q", got)
+			}
+		})
+	}
+}
