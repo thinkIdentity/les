@@ -127,7 +127,8 @@ jobs:
 
   packages:
     # The macOS .dmg / .pkg and the Windows build.ps1 -Release path, checked
-    # by opening each package and running the program inside with --version.
+    # by opening each package and running the program inside with --version,
+    # then with the release checks (packaging/verify.sh, verify.ps1).
     name: packages (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -156,6 +157,7 @@ jobs:
           ls -l "$mnt"
           "$mnt/les" --version
           hdiutil detach "$mnt"
+          bash packaging/verify.sh dist/release   # unsigned: warnings only
       - name: build and check the Windows packages
         if: runner.os == 'Windows'
         shell: pwsh
@@ -167,6 +169,8 @@ jobs:
           $exe = Get-ChildItem "$env:RUNNER_TEMP/zip" -Recurse -Filter les.exe | Select-Object -First 1
           & $exe.FullName --version
           if ($LASTEXITCODE -ne 0) { throw "les.exe --version failed" }
+          .\packaging\verify.ps1 dist/release   # unsigned: warnings only
+          if ($LASTEXITCODE -ne 0) { throw "verify.ps1 failed" }
 
   fuzz:
     name: fuzz parsers (short)

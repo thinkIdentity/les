@@ -35,7 +35,7 @@ sends nothing over the network.
 | v0.7.0 | B7 macOS & Linux checks | OS baseline, persistence, local network, browser; non-admin coverage 93% (macOS) / 92% (Ubuntu) on CI | ✅ |
 | v0.8.1 | B8 Windows checks | Registry (stdlib, scoped), OS baseline, persistence, local network, browser; non-admin coverage 96% on the Windows CI runner (v0.8.0 = B8a only) | ✅ |
 | **v0.9.0-rc.1** | **B9 Hardening** | **Read-rate cap, Windows inventory overlapped with the walk; E2E with the network cut off and file-system diff on all three OSes; second consent for admin-only checks; old-build warning** | ✅ |
-| v1.0.0 | B10 Release | Packages (.dmg, .pkg, .zip, .tar.gz), reproducible build, SBOM and Windows double-click are done (B10a); signing hooks, release workflow and release notes are next (B10b) | In progress |
+| v1.0.0 | B10 Release | Packages (.dmg, .pkg, .zip, .tar.gz), reproducible build, SBOM, Windows double-click (B10a); signing hooks, `SHA256SUMS.sig` with `ssh-keygen`, `verify.sh` / `verify.ps1`, a tag-triggered draft release (B10b). v1.0.0 follows the beta and the certificates | In progress |
 
 ## Get LES
 
@@ -44,7 +44,8 @@ executable with no installer and no dependencies.
 
 **1. Download a package** (for developers who don't want to build). From
 v1.0.0, each [GitHub Release](https://github.com/thinkIdentity/les/releases)
-will carry signed packages plus `SHA256SUMS` and the source code:
+will carry signed packages, `SHA256SUMS` (signed with the LES release SSH key
+as `SHA256SUMS.sig`), a CycloneDX SBOM and the source code:
 
 | OS | Package | What is inside |
 |----|---------|----------------|

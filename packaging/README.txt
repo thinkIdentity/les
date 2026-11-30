@@ -19,7 +19,16 @@ Download SHA256SUMS from the same release page, then:
   Windows   Get-FileHash .\les-<version>-windows-amd64.zip -Algorithm SHA256
             (compare the hash with the line in SHA256SUMS)
 
-If the check fails, delete the file and do not run it.
+If the release has SHA256SUMS.sig, also check that SHA256SUMS itself is
+genuine, with OpenSSH (built into macOS, Linux and Windows 10+). Take
+allowed_signers from the repository at the release tag
+(packaging/allowed_signers), not from the release page:
+
+  ssh-keygen -Y verify -f allowed_signers -I les-release -n les-release -s SHA256SUMS.sig < SHA256SUMS
+
+(On Windows, run it with cmd /c "..." so the file is passed unchanged.)
+
+If a check fails, delete the file and do not run it.
 
 
 2. Run it
