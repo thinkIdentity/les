@@ -9,14 +9,19 @@
 
 ### A2. Download
 
+Not sure which Windows file? Settings > System > About > System type: "x64-based processor" means `x64`, "ARM-based processor" means `arm64`. On Linux, `uname -m` prints `x86_64` (x64) or `aarch64` (arm64).
+
+
 Download from the release page only. Check the file before you run it: its hash must match `SHA256SUMS`, and on signed releases the signatures must be valid. If either check fails, delete the file.
 
 | OS | File | Notes |
 |----|------|-------|
 | macOS (universal) | `les-<version>-macos.dmg` | Run `les` from the disk image; no admin password |
 | macOS (universal) | `les-<version>-macos.pkg` | Installs `/usr/local/bin/les`; asks for an admin password |
-| Windows x64 / ARM64 | `les-<version>-windows-amd64.zip` / `-arm64.zip` | `les.exe` inside |
-| Linux x86_64 / arm64 | `les-<version>-linux-amd64.tar.gz` / `-arm64.tar.gz` | `les` inside |
+| Windows, Intel or AMD (x64) | `les-<version>-windows-x64.zip` | `les.exe` inside. Almost every Windows PC |
+| Windows on ARM (Snapdragon, Surface Pro X) | `les-<version>-windows-arm64.zip` | `les.exe` inside |
+| Linux, Intel or AMD (x86_64) | `les-<version>-linux-x64.tar.gz` | `les` inside |
+| Linux on ARM (aarch64) | `les-<version>-linux-arm64.tar.gz` | `les` inside |
 | All | `SHA256SUMS`, `les-<version>.cdx.json` | Checksums of every file; CycloneDX SBOM |
 
 Every package also holds `LICENSE`, `NOTICE` and `README.txt`. Until signing certificates are in place, packages are **unsigned and for testing**. Check `SHA256SUMS`, then follow the one-time Gatekeeper or SmartScreen steps in `README.txt`.
@@ -34,15 +39,15 @@ codesign --verify --strict --verbose=2 /Volumes/LES*/les   # expect: valid on di
 
 **Windows (PowerShell)**
 ```powershell
-(Get-FileHash .\les-<version>-windows-amd64.zip -Algorithm SHA256).Hash   # compare with SHA256SUMS
-Expand-Archive .\les-<version>-windows-amd64.zip -DestinationPath .
-Get-AuthenticodeSignature .\les-<version>-windows-amd64\les.exe          # signed releases: Status = Valid
+(Get-FileHash .\les-<version>-windows-x64.zip -Algorithm SHA256).Hash   # compare with SHA256SUMS
+Expand-Archive .\les-<version>-windows-x64.zip -DestinationPath .
+Get-AuthenticodeSignature .\les-<version>-windows-x64\les.exe          # signed releases: Status = Valid
 ```
 
 **Linux**
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf les-<version>-linux-amd64.tar.gz
+tar -xzf les-<version>-linux-x64.tar.gz
 ```
 
 **`SHA256SUMS` signature (all OSes).** When a release has `SHA256SUMS.sig`, check it with OpenSSH, which macOS, Linux and Windows 10+ already include. Take `allowed_signers` from the repository at the release tag (`packaging/allowed_signers`), not from the release page, so the key and the files come from two different places:
@@ -58,7 +63,7 @@ The scripts in `packaging/` run every check at once: `bash packaging/verify.sh <
 
 ```bash
 /Volumes/LES*/les                 # macOS, from the .dmg (or: les, after installing the .pkg)
-./les-<version>-linux-amd64/les   # Linux
+./les-<version>-linux-x64/les   # Linux
 .\les.exe                         # Windows, in PowerShell; or double-click les.exe
 ```
 

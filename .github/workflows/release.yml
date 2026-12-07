@@ -211,11 +211,12 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#v}" rel="$RUNNER_TEMP/release" bins="$RUNNER_TEMP/bins"
           mkdir -p "$bins"
-          for arch in amd64 arm64; do
-            tar -xzf "$rel/les-$v-linux-$arch.tar.gz" -C "$RUNNER_TEMP"
-            cp "$RUNNER_TEMP/les-$v-linux-$arch/les" "$bins/les-linux-$arch"
-            unzip -q -o "$rel/les-$v-windows-$arch.zip" -d "$RUNNER_TEMP"
-            cp "$RUNNER_TEMP/les-$v-windows-$arch/les.exe" "$bins/les-windows-$arch.exe"
+          for pair in x64:amd64 arm64:arm64; do   # package label : GOARCH
+            label="${pair%%:*}" arch="${pair#*:}"
+            tar -xzf "$rel/les-$v-linux-$label.tar.gz" -C "$RUNNER_TEMP"
+            cp "$RUNNER_TEMP/les-$v-linux-$label/les" "$bins/les-linux-$arch"
+            unzip -q -o "$rel/les-$v-windows-$label.zip" -d "$RUNNER_TEMP"
+            cp "$RUNNER_TEMP/les-$v-windows-$label/les.exe" "$bins/les-windows-$arch.exe"
           done
           mnt="$RUNNER_TEMP/dmg"
           hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mnt" "$rel/les-$v-macos.dmg"

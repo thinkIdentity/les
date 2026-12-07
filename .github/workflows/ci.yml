@@ -164,7 +164,7 @@ jobs:
         run: |
           .\build.ps1 -Release
           Get-Content dist/release/SHA256SUMS
-          $zip = Get-ChildItem dist/release -Filter '*-windows-amd64.zip' | Select-Object -First 1
+          $zip = Get-ChildItem dist/release -Filter '*-windows-x64.zip' | Select-Object -First 1
           Expand-Archive $zip.FullName -DestinationPath "$env:RUNNER_TEMP/zip"
           $exe = Get-ChildItem "$env:RUNNER_TEMP/zip" -Recurse -Filter les.exe | Select-Object -First 1
           & $exe.FullName --version

@@ -114,12 +114,15 @@ if ($LASTEXITCODE -ne 0) { throw 'building internal/tools/pack failed' }
 go build -o dist/.sbom.exe ./internal/tools/sbom
 if ($LASTEXITCODE -ne 0) { throw 'building internal/tools/sbom failed' }
 $docs = 'LICENSE=LICENSE', 'NOTICE=NOTICE', 'README.txt=packaging/README.txt'
+# Package names say x64, not amd64: amd64 is Go's name for every 64-bit
+# Intel and AMD processor, and testers read it as "AMD only".
 foreach ($arch in 'amd64', 'arm64') {
-    $name = "les-$version-linux-$arch"
+    $label = if ($arch -eq 'amd64') { 'x64' } else { $arch }
+    $name = "les-$version-linux-$label"
     & dist/.pack.exe -o "$rel/$name.tar.gz" -dir $name "les=dist/les-linux-$arch" @docs
     if ($LASTEXITCODE -ne 0) { throw "packing $name failed" }
     Write-Output "built $rel/$name.tar.gz"
-    $name = "les-$version-windows-$arch"
+    $name = "les-$version-windows-$label"
     & dist/.pack.exe -o "$rel/$name.zip" -dir $name "les.exe=dist/les-windows-$arch.exe" @docs
     if ($LASTEXITCODE -ne 0) { throw "packing $name failed" }
     Write-Output "built $rel/$name.zip"

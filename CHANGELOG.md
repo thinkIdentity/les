@@ -19,6 +19,12 @@ tagged after the beta (07 B10 exit gate).
   [docs/INSTALL.md](docs/INSTALL.md). Section references such as "07 §4" in code comments
   and in this changelog point to those internal documents.
 
+- **Package names say `x64` instead of `amd64`**: `les-<version>-windows-x64.zip` and
+  `les-<version>-linux-x64.tar.gz`. `amd64` is Go's name for every 64-bit Intel and AMD
+  processor, and a tester on an Intel PC read it as "AMD only". The release notes,
+  `README.txt` and docs/INSTALL.md now say which file fits which processor. Program
+  names inside `dist/` and in the SBOM keep Go's names.
+
 ### Fixed (after v1.0.0-beta.1)
 - **CI and releases built with Go 1.26.0 instead of 1.26.11.** `actions/setup-go` takes
   the version from go.mod's `go` line and ignores the `toolchain` line, and

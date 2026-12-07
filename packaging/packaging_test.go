@@ -105,8 +105,8 @@ func writeSums(t *testing.T, dir string) {
 func release(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "les-9.9.9-linux-amd64.tar.gz"), targz(t, "les-9.9.9-linux-amd64/les"))
-	write(t, filepath.Join(dir, "les-9.9.9-windows-amd64.zip"), zipped(t, "les-9.9.9-windows-amd64/les.exe"))
+	write(t, filepath.Join(dir, "les-9.9.9-linux-x64.tar.gz"), targz(t, "les-9.9.9-linux-x64/les"))
+	write(t, filepath.Join(dir, "les-9.9.9-windows-x64.zip"), zipped(t, "les-9.9.9-windows-x64/les.exe"))
 	writeSums(t, dir)
 	return dir
 }
@@ -189,18 +189,18 @@ func TestVerifyFindsBadReleases(t *testing.T) {
 		want   string
 	}{
 		"changed package": {func(d string) {
-			write(t, filepath.Join(d, "les-9.9.9-windows-amd64.zip"), zipped(t, "les-9.9.9-windows-amd64/les.exe.bak"))
+			write(t, filepath.Join(d, "les-9.9.9-windows-x64.zip"), zipped(t, "les-9.9.9-windows-x64/les.exe.bak"))
 		}, "FAIL  SHA256SUMS"},
 		"unlisted file": {func(d string) {
 			write(t, filepath.Join(d, "les-9.9.9-extra.zip"), zipped(t, "x/les.exe"))
 		}, "les-9.9.9-extra.zip is not listed"},
 		"no SHA256SUMS": {func(d string) { os.Remove(filepath.Join(d, "SHA256SUMS")) }, "SHA256SUMS is missing"},
 		"tar without les": {func(d string) {
-			write(t, filepath.Join(d, "les-9.9.9-linux-amd64.tar.gz"), targz(t, "les-9.9.9-linux-amd64/other"))
+			write(t, filepath.Join(d, "les-9.9.9-linux-x64.tar.gz"), targz(t, "les-9.9.9-linux-x64/other"))
 			writeSums(t, d)
 		}, "no les inside"},
 		"zip without les.exe": {func(d string) {
-			write(t, filepath.Join(d, "les-9.9.9-windows-amd64.zip"), zipped(t, "les-9.9.9-windows-amd64/README.txt"))
+			write(t, filepath.Join(d, "les-9.9.9-windows-x64.zip"), zipped(t, "les-9.9.9-windows-x64/README.txt"))
 			writeSums(t, d)
 		}, "no les.exe inside"},
 	} {

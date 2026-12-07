@@ -4,8 +4,8 @@
 // system tar and zip tools differ between macOS, Linux and Windows and stamp
 // the current time, so release packages are written by this stdlib-only tool.
 //
-//	go run ./internal/tools/pack -o dist/release/les-1.0.0-linux-amd64.tar.gz \
-//	    -dir les-1.0.0-linux-amd64 -epoch "$SOURCE_DATE_EPOCH" \
+//	go run ./internal/tools/pack -o dist/release/les-1.0.0-linux-x64.tar.gz \
+//	    -dir les-1.0.0-linux-x64 -epoch "$SOURCE_DATE_EPOCH" \
 //	    les=dist/les-linux-amd64 LICENSE=LICENSE NOTICE=NOTICE README.txt=packaging/README.txt
 //
 // Each argument is name=source: name is the path inside the package (under
