@@ -78,11 +78,14 @@ release() {
   go build -o dist/.sbom ./internal/tools/sbom
   docs=(LICENSE=LICENSE NOTICE=NOTICE README.txt=packaging/README.txt)
 
+  # Package names say x64, not amd64: amd64 is Go's name for every 64-bit
+  # Intel and AMD processor, and testers read it as "AMD only".
   for arch in amd64 arm64; do
-    name="les-${VERSION}-linux-${arch}"
+    label="${arch/amd64/x64}"
+    name="les-${VERSION}-linux-${label}"
     dist/.pack -o "$rel/$name.tar.gz" -dir "$name" "les=dist/les-linux-${arch}" "${docs[@]}"
     echo "built $rel/$name.tar.gz"
-    name="les-${VERSION}-windows-${arch}"
+    name="les-${VERSION}-windows-${label}"
     dist/.pack -o "$rel/$name.zip" -dir "$name" "les.exe=dist/les-windows-${arch}.exe" "${docs[@]}"
     echo "built $rel/$name.zip"
   done

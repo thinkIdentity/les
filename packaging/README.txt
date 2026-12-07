@@ -9,6 +9,10 @@ changes anything, and never shows or saves secret values.
 Needs: macOS 13+, Windows 10 22H2 or 11, or 64-bit Linux. No admin rights,
 no runtime, no internet connection.
 
+Which file: x64 is for Intel and AMD processors (almost every Windows PC and
+Linux server); arm64 is for ARM ones (Snapdragon laptops, Surface Pro X,
+Raspberry Pi). The macOS files run on both Apple silicon and Intel Macs.
+
 
 1. Check the download first
 ---------------------------
@@ -16,7 +20,7 @@ Download SHA256SUMS from the same release page, then:
 
   macOS     shasum -a 256 -c SHA256SUMS --ignore-missing
   Linux     sha256sum -c SHA256SUMS --ignore-missing
-  Windows   Get-FileHash .\les-<version>-windows-amd64.zip -Algorithm SHA256
+  Windows   Get-FileHash .\les-<version>-windows-x64.zip -Algorithm SHA256
             (compare the hash with the line in SHA256SUMS)
 
 If the release has SHA256SUMS.sig, also check that SHA256SUMS itself is

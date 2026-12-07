@@ -38,8 +38,8 @@ ${source_note}
 | OS | File |
 |----|------|
 | macOS 13+ (Apple silicon and Intel) | \`les-$version-macos.dmg\` (run from the disk image) or \`les-$version-macos.pkg\` (installs \`/usr/local/bin/les\`) |
-| Windows 10 22H2 / 11 | \`les-$version-windows-amd64.zip\` or \`les-$version-windows-arm64.zip\` |
-| Linux, 64-bit | \`les-$version-linux-amd64.tar.gz\` or \`les-$version-linux-arm64.tar.gz\` |
+| Windows 10 22H2 / 11 | Intel or AMD: \`les-$version-windows-x64.zip\` · ARM (Snapdragon, Surface Pro X): \`les-$version-windows-arm64.zip\` |
+| Linux, 64-bit | Intel or AMD: \`les-$version-linux-x64.tar.gz\` · ARM: \`les-$version-linux-arm64.tar.gz\` |
 | All | \`SHA256SUMS\`$( [[ $sums == signed ]] && echo ', `SHA256SUMS.sig`' ), \`les-$version.cdx.json\` (CycloneDX SBOM) |
 
 ## Verify before you run it
@@ -48,7 +48,7 @@ ${source_note}
 shasum -a 256 -c SHA256SUMS --ignore-missing      # macOS (Linux: sha256sum -c SHA256SUMS --ignore-missing)
 \`\`\`
 \`\`\`powershell
-(Get-FileHash .\\les-$version-windows-amd64.zip -Algorithm SHA256).Hash   # Windows: compare with SHA256SUMS
+(Get-FileHash .\\les-$version-windows-x64.zip -Algorithm SHA256).Hash   # Windows: compare with SHA256SUMS
 \`\`\`
 NOTES
 
